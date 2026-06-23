@@ -1,0 +1,47 @@
+[
+  {
+    "id": "lever-job-101",
+    "text": "Backend Engineer",
+    "createdAt": 1781865000000,
+    "description": "<p>Build APIs with TypeScript, Node.js, and PostgreSQL.</p>",
+    "descriptionPlain": "Build APIs with TypeScript, Node.js, and PostgreSQL.",
+    "lists": [
+      {
+        "text": "Requirements",
+        "content": "<ul><li>TypeScript</li></ul>"
+      }
+    ],
+    "hostedUrl": "https://jobs.lever.co/example/lever-job-101",
+    "categories": {
+      "location": "Berlin, Germany",
+      "commitment": "Full-time"
+    },
+    "salaryDescription": "EUR 65,000 - 80,000"
+  },
+  {
+    "id": "lever-job-102",
+    "text": "Full Stack Engineer",
+    "createdAt": 1781781600000,
+    "description": "<p>Work across React and NestJS.</p>",
+    "descriptionPlain": "Work across React and NestJS.",
+    "lists": [],
+    "hostedUrl": "https://jobs.lever.co/example/lever-job-102",
+    "categories": {
+      "location": "Remote - Germany",
+      "commitment": "Full-time"
+    }
+  },
+  {
+    "id": "lever-job-103",
+    "text": "Working Student Software Engineering",
+    "createdAt": 1781691300000,
+    "description": "<p>Support backend teams.</p>",
+    "descriptionPlain": "Support backend teams.",
+    "lists": [],
+    "hostedUrl": "https://jobs.lever.co/example/lever-job-103",
+    "categories": {
+      "location": "Munich, Germany",
+      "commitment": "Part-time"
+    }
+  }
+]

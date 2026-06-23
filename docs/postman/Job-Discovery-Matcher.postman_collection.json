@@ -1,0 +1,1202 @@
+{
+  "info": {
+    "_postman_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+    "name": "Job Discovery Matcher",
+    "description": "Professional Postman collection for the Job Discovery Matcher REST API.\n\nBase path: `{{baseUrl}}{{apiPrefix}}`\n\nAll endpoints conform to `docs/05-API-CONTRACT.md` v1.0.\n\n**Environment:** Import `Job-Discovery-Matcher.local.postman_environment.json` before use.\n\n**Recommended order:**\n1. Health → Check API\n2. Profile → PUT Profile\n3. Job Sources → POST Job Source (captures `sourceId`)\n4. Job Sources → Run Source (captures `runId`)\n5. Collection Runs → Get Collection Run\n6. Jobs → List Jobs (captures `jobId`)\n7. Jobs → Get Job Details\n8. Jobs → Save Job\n9. Jobs → Hide Job\n10. Dashboard → Summary",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [],
+  "item": [
+    {
+      "name": "Health",
+      "description": "API health check endpoints.",
+      "item": [
+        {
+          "name": "GET Health",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/health",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["health"]
+            },
+            "description": "Returns API and database health status.\n\n**200 OK** — API and DB are healthy.\n**503 Service Unavailable** — Database or service is unavailable."
+          },
+          "response": [
+            {
+              "name": "200 Healthy",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"healthy\",\n  \"service\": \"job-discovery-matcher-api\",\n  \"database\": \"healthy\",\n  \"timestamp\": \"2026-06-19T10:30:00.000Z\"\n}"
+            },
+            {
+              "name": "503 Unhealthy",
+              "status": "Service Unavailable",
+              "code": 503,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"status\": \"unhealthy\",\n  \"service\": \"job-discovery-matcher-api\",\n  \"database\": \"unavailable\",\n  \"timestamp\": \"2026-06-19T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 503', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 503]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test('Has status field', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('status');",
+                  "    pm.expect(json).to.have.property('service');",
+                  "    pm.expect(json).to.have.property('timestamp');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Profile",
+      "description": "Candidate profile management. One profile per installation.",
+      "item": [
+        {
+          "name": "GET Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/profile",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["profile"]
+            },
+            "description": "Returns the candidate profile.\n\n**200 OK** — Profile returned.\n**404 PROFILE_NOT_CONFIGURED** — No active profile exists yet."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"00000000-0000-0000-0000-000000000001\",\n  \"profileVersion\": 3,\n  \"displayName\": \"Arafat Hossain\",\n  \"currentLocation\": \"Siegen, Germany\",\n  \"totalYearsExperience\": 5,\n  \"germanLevel\": \"A1\",\n  \"englishLevel\": \"C1\",\n  \"workAuthorization\": \"STUDENT_RESIDENCE\",\n  \"targetRoles\": [\"Backend Engineer\", \"Full-Stack Engineer\", \"Working Student Software Engineer\"],\n  \"preferredEmploymentTypes\": [\"WORKING_STUDENT\", \"FULL_TIME\"],\n  \"preferredLocations\": [\"Germany\", \"Remote Europe\"],\n  \"preferredWorkplaceTypes\": [\"REMOTE\", \"HYBRID\"],\n  \"minimumMatchScore\": 60,\n  \"germanFilterPreference\": \"SHOW_WITH_WARNING\",\n  \"skills\": [\n    {\n      \"id\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n      \"displayName\": \"Node.js\",\n      \"normalizedName\": \"node.js\",\n      \"level\": \"ADVANCED\",\n      \"yearsExperience\": 4,\n      \"priority\": 5\n    },\n    {\n      \"id\": \"9d63dc24-g2e6-504d-ce0b-937egb75ggeb\",\n      \"displayName\": \"TypeScript\",\n      \"normalizedName\": \"typescript\",\n      \"level\": \"ADVANCED\",\n      \"yearsExperience\": 4,\n      \"priority\": 5\n    }\n  ],\n  \"createdAt\": \"2026-06-19T08:00:00.000Z\",\n  \"updatedAt\": \"2026-06-19T10:00:00.000Z\"\n}"
+            },
+            {
+              "name": "404 Not Configured",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"PROFILE_NOT_CONFIGURED\",\n  \"message\": \"No active profile exists. Create one using PUT /profile.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-19T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Profile has required fields', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json).to.have.property('id');",
+                  "        pm.expect(json).to.have.property('profileVersion');",
+                  "        pm.expect(json).to.have.property('displayName');",
+                  "        pm.expect(json).to.have.property('skills');",
+                  "        pm.expect(json.skills).to.be.an('array');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PUT Profile (Create or Update)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"displayName\": \"Arafat Hossain\",\n  \"currentLocation\": \"Siegen, Germany\",\n  \"totalYearsExperience\": 5,\n  \"germanLevel\": \"A1\",\n  \"englishLevel\": \"C1\",\n  \"workAuthorization\": \"STUDENT_RESIDENCE\",\n  \"targetRoles\": [\n    \"Backend Engineer\",\n    \"Full-Stack Engineer\",\n    \"Working Student Software Engineer\"\n  ],\n  \"preferredEmploymentTypes\": [\n    \"WORKING_STUDENT\",\n    \"FULL_TIME\"\n  ],\n  \"preferredLocations\": [\n    \"Germany\",\n    \"Remote Europe\"\n  ],\n  \"preferredWorkplaceTypes\": [\n    \"REMOTE\",\n    \"HYBRID\"\n  ],\n  \"minimumMatchScore\": 60,\n  \"germanFilterPreference\": \"SHOW_WITH_WARNING\",\n  \"skills\": [\n    {\n      \"displayName\": \"Node.js\",\n      \"level\": \"ADVANCED\",\n      \"yearsExperience\": 4,\n      \"priority\": 5\n    },\n    {\n      \"displayName\": \"TypeScript\",\n      \"level\": \"ADVANCED\",\n      \"yearsExperience\": 4,\n      \"priority\": 5\n    },\n    {\n      \"displayName\": \"PostgreSQL\",\n      \"level\": \"ADVANCED\",\n      \"yearsExperience\": 3,\n      \"priority\": 4\n    }\n  ]\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/profile",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["profile"]
+            },
+            "description": "Creates or updates the candidate profile (upsert).\n\nWhen matching-relevant fields change, `profileVersion` increments and existing job matches are marked stale.\n\n**200 OK** — Returns updated profile.\n**422 VALIDATION_ERROR** — Invalid profile data."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"00000000-0000-0000-0000-000000000001\",\n  \"profileVersion\": 4,\n  \"displayName\": \"Arafat Hossain\",\n  \"currentLocation\": \"Siegen, Germany\",\n  \"totalYearsExperience\": 5,\n  \"germanLevel\": \"A1\",\n  \"englishLevel\": \"C1\",\n  \"workAuthorization\": \"STUDENT_RESIDENCE\",\n  \"targetRoles\": [\"Backend Engineer\", \"Full-Stack Engineer\", \"Working Student Software Engineer\"],\n  \"preferredEmploymentTypes\": [\"WORKING_STUDENT\", \"FULL_TIME\"],\n  \"preferredLocations\": [\"Germany\", \"Remote Europe\"],\n  \"preferredWorkplaceTypes\": [\"REMOTE\", \"HYBRID\"],\n  \"minimumMatchScore\": 60,\n  \"germanFilterPreference\": \"SHOW_WITH_WARNING\",\n  \"skills\": [\n    { \"id\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\", \"displayName\": \"Node.js\", \"normalizedName\": \"node.js\", \"level\": \"ADVANCED\", \"yearsExperience\": 4, \"priority\": 5 },\n    { \"id\": \"9d63dc24-g2e6-504d-ce0b-937egb75ggeb\", \"displayName\": \"TypeScript\", \"normalizedName\": \"typescript\", \"level\": \"ADVANCED\", \"yearsExperience\": 4, \"priority\": 5 },\n    { \"id\": \"ae74ed35-h3f7-615e-df1c-048fhc86hhfc\", \"displayName\": \"PostgreSQL\", \"normalizedName\": \"postgresql\", \"level\": \"ADVANCED\", \"yearsExperience\": 3, \"priority\": 4 }\n  ],\n  \"createdAt\": \"2026-06-19T08:00:00.000Z\",\n  \"updatedAt\": \"2026-06-23T10:00:00.000Z\"\n}"
+            },
+            {
+              "name": "422 Validation Error",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"VALIDATION_ERROR\",\n  \"message\": \"The request contains invalid fields.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-19T10:30:00.000Z\",\n  \"details\": [\n    { \"field\": \"minimumMatchScore\", \"message\": \"Must be between 0 and 100.\" }\n  ]\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 422', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 422]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Profile has id and profileVersion', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json).to.have.property('id');",
+                  "        pm.expect(json).to.have.property('profileVersion');",
+                  "        pm.expect(json.profileVersion).to.be.a('number');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE Profile (Reset)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/profile",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["profile"]
+            },
+            "description": "Deletes the active profile and profile skills.\n\nDoes NOT delete collected jobs, sources, or collection history.\n\n**204 No Content** — Profile deleted."
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204', function () {",
+                  "    pm.response.to.have.status(204);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Job Sources",
+      "description": "Job source configuration. Use PATCH to disable instead of DELETE.",
+      "item": [
+        {
+          "name": "GET Job Sources",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/job-sources",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["job-sources"]
+            },
+            "description": "Lists all configured job sources. Secrets are never included in `configuration`."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n      \"name\": \"Example Greenhouse Board\",\n      \"type\": \"GREENHOUSE\",\n      \"baseUrl\": \"https://boards.greenhouse.io/example\",\n      \"enabled\": true,\n      \"schedule\": \"0 */6 * * *\",\n      \"configuration\": { \"boardToken\": \"example\" },\n      \"lastSuccessfulRunAt\": \"2026-06-19T06:00:00.000Z\",\n      \"activeRun\": null,\n      \"createdAt\": \"2026-06-18T10:00:00.000Z\",\n      \"updatedAt\": \"2026-06-19T06:00:00.000Z\"\n    }\n  ]\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON with items array', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('items');",
+                  "    pm.expect(json.items).to.be.an('array');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Job Source (Create)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Demo Greenhouse Source\",\n  \"type\": \"GREENHOUSE\",\n  \"baseUrl\": \"https://boards.greenhouse.io/demo\",\n  \"enabled\": true,\n  \"schedule\": \"0 */6 * * *\",\n  \"configuration\": {\n    \"boardToken\": \"demo\"\n  }\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/job-sources",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["job-sources"]
+            },
+            "description": "Creates a new job source.\n\n**201 Created** — Source created. `sourceId` is captured into the environment variable.\n**409 SOURCE_NAME_EXISTS** — Name already taken.\n**422 INVALID_SOURCE_CONFIGURATION** — Invalid configuration for the source type."
+          },
+          "response": [
+            {
+              "name": "201 Created",
+              "status": "Created",
+              "code": 201,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n  \"name\": \"Demo Greenhouse Source\",\n  \"type\": \"GREENHOUSE\",\n  \"baseUrl\": \"https://boards.greenhouse.io/demo\",\n  \"enabled\": true,\n  \"schedule\": \"0 */6 * * *\",\n  \"configuration\": { \"boardToken\": \"demo\" },\n  \"lastSuccessfulRunAt\": null,\n  \"activeRun\": null,\n  \"createdAt\": \"2026-06-23T10:30:00.000Z\",\n  \"updatedAt\": \"2026-06-23T10:30:00.000Z\"\n}"
+            },
+            {
+              "name": "409 Name Conflict",
+              "status": "Conflict",
+              "code": 409,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"SOURCE_NAME_EXISTS\",\n  \"message\": \"A job source with this name already exists.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-23T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 201 or 409', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([201, 409, 422]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 201) {",
+                  "    pm.test('Source has id', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json).to.have.property('id');",
+                  "        pm.environment.set('sourceId', json.id);",
+                  "        console.log('Captured sourceId: ' + json.id);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "PATCH Job Source (Update)",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"enabled\": false,\n  \"schedule\": null\n}",
+              "options": { "raw": { "language": "json" } }
+            },
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/job-sources/{{sourceId}}",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["job-sources", "{{sourceId}}"]
+            },
+            "description": "Partially updates a job source. Only provided fields are updated.\n\nTo permanently remove a source from active use, set `enabled: false`. There is no DELETE endpoint.\n\n**200 OK** — Updated source returned.\n**404 JOB_SOURCE_NOT_FOUND**\n**409 SOURCE_NAME_EXISTS**\n**422 INVALID_SOURCE_CONFIGURATION**"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n  \"name\": \"Demo Greenhouse Source\",\n  \"type\": \"GREENHOUSE\",\n  \"baseUrl\": \"https://boards.greenhouse.io/demo\",\n  \"enabled\": false,\n  \"schedule\": null,\n  \"configuration\": { \"boardToken\": \"demo\" },\n  \"lastSuccessfulRunAt\": null,\n  \"activeRun\": null,\n  \"createdAt\": \"2026-06-23T10:30:00.000Z\",\n  \"updatedAt\": \"2026-06-23T10:35:00.000Z\"\n}"
+            },
+            {
+              "name": "404 Not Found",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"JOB_SOURCE_NOT_FOUND\",\n  \"message\": \"Job source not found.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-23T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404, 409, 422]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Run Source (Manual Trigger)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/job-sources/{{sourceId}}/run",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["job-sources", "{{sourceId}}", "run"]
+            },
+            "description": "Triggers a manual collection run for a source.\n\nOnly creates a `PENDING` record — the worker processes it asynchronously.\n\n**202 Accepted** — Run queued. `runId` is captured into the environment variable.\n**404 JOB_SOURCE_NOT_FOUND**\n**409 ACTIVE_COLLECTION_RUN_EXISTS** — Source already has a pending/running run.\n**422 SOURCE_DISABLED** — Source is disabled.\n**422 INVALID_SOURCE_CONFIGURATION**"
+          },
+          "response": [
+            {
+              "name": "202 Accepted",
+              "status": "Accepted",
+              "code": 202,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"runId\": \"99b6d0f7-6312-4ef3-bb3d-ece99788e503\",\n  \"sourceId\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n  \"triggerType\": \"MANUAL\",\n  \"status\": \"PENDING\",\n  \"createdAt\": \"2026-06-19T10:30:00.000Z\"\n}"
+            },
+            {
+              "name": "409 Active Run Exists",
+              "status": "Conflict",
+              "code": 409,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"ACTIVE_COLLECTION_RUN_EXISTS\",\n  \"message\": \"This source already has a pending or running collection run.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-23T10:30:00.000Z\"\n}"
+            },
+            {
+              "name": "422 Source Disabled",
+              "status": "Unprocessable Entity",
+              "code": 422,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"SOURCE_DISABLED\",\n  \"message\": \"Cannot start a run for a disabled source.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-23T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 202, 404, 409, or 422', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([202, 404, 409, 422]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 202) {",
+                  "    pm.test('Run has runId and status PENDING', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json).to.have.property('runId');",
+                  "        pm.expect(json.status).to.equal('PENDING');",
+                  "        pm.environment.set('runId', json.runId);",
+                  "        console.log('Captured runId: ' + json.runId);",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Jobs",
+      "description": "Job search, filtering, and state management (save/hide).",
+      "item": [
+        {
+          "name": "GET Jobs (Default)",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs?page=1&pageSize=20&sort=BEST_MATCH&hidden=false&active=true",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs"],
+              "query": [
+                { "key": "page", "value": "1", "description": "Page number (default: 1)" },
+                { "key": "pageSize", "value": "20", "description": "Items per page (max: 100)" },
+                { "key": "sort", "value": "BEST_MATCH", "description": "BEST_MATCH | NEWEST_PUBLISHED | NEWEST_COLLECTED | LANGUAGE_COMPATIBILITY | COMPANY_ASC | TITLE_ASC" },
+                { "key": "hidden", "value": "false", "description": "Filter by hidden state" },
+                { "key": "active", "value": "true", "description": "Filter by active state" },
+                { "key": "q", "value": "", "description": "Search title, company, location, skills", "disabled": true },
+                { "key": "recommendation", "value": "", "description": "STRONG_MATCH | GOOD_MATCH | PARTIAL_MATCH | LOW_MATCH | NOT_ANALYZED", "disabled": true },
+                { "key": "minScore", "value": "", "description": "Minimum match score (0-100)", "disabled": true },
+                { "key": "maxScore", "value": "", "description": "Maximum match score (0-100)", "disabled": true },
+                { "key": "sourceId", "value": "", "description": "Filter by source UUID (CSV)", "disabled": true },
+                { "key": "employmentType", "value": "", "description": "FULL_TIME | PART_TIME | WORKING_STUDENT | INTERNSHIP | CONTRACT (CSV)", "disabled": true },
+                { "key": "workplaceType", "value": "", "description": "REMOTE | HYBRID | ONSITE (CSV)", "disabled": true },
+                { "key": "germanRequirement", "value": "", "description": "NOT_MENTIONED | OPTIONAL | PREFERRED | REQUIRED (CSV)", "disabled": true },
+                { "key": "location", "value": "", "description": "Location search", "disabled": true },
+                { "key": "publishedFrom", "value": "", "description": "ISO 8601 datetime", "disabled": true },
+                { "key": "publishedTo", "value": "", "description": "ISO 8601 datetime", "disabled": true },
+                { "key": "saved", "value": "", "description": "Filter by saved state (true/false)", "disabled": true },
+                { "key": "analysisStatus", "value": "", "description": "PENDING | PROCESSING | COMPLETED | FAILED | NOT_REQUIRED (CSV)", "disabled": true }
+              ]
+            },
+            "description": "Returns paginated job list with match scores. All query parameters are optional.\n\n`analysis` and `match` may be `null` when no profile or analysis exists."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"3dfc86c8-7e77-435a-8599-41ec4c0091de\",\n      \"title\": \"Working Student Backend Engineering\",\n      \"company\": { \"id\": \"7771e256-06d4-44ab-aace-b21b506dfb6c\", \"name\": \"Example GmbH\" },\n      \"location\": \"Berlin, Germany\",\n      \"employmentType\": \"WORKING_STUDENT\",\n      \"workplaceType\": \"HYBRID\",\n      \"publishedAt\": \"2026-06-18T08:00:00.000Z\",\n      \"lastCollectedAt\": \"2026-06-19T06:00:00.000Z\",\n      \"active\": true,\n      \"saved\": false,\n      \"hidden\": false,\n      \"preferredSource\": {\n        \"sourceId\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n        \"sourceName\": \"Example Greenhouse Board\",\n        \"originalUrl\": \"https://boards.greenhouse.io/example/jobs/123\"\n      },\n      \"analysis\": { \"status\": \"COMPLETED\", \"germanRequirement\": \"OPTIONAL\", \"germanLevel\": null },\n      \"match\": {\n        \"overallScore\": 88,\n        \"recommendation\": \"STRONG_MATCH\",\n        \"matchedSkills\": [\"Node.js\", \"TypeScript\"],\n        \"mainConcern\": \"AWS is preferred but not present as a high-priority profile skill.\",\n        \"stale\": false\n      }\n    }\n  ],\n  \"pagination\": { \"page\": 1, \"pageSize\": 20, \"totalItems\": 46, \"totalPages\": 3 }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response has items and pagination', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('items');",
+                  "    pm.expect(json).to.have.property('pagination');",
+                  "    pm.expect(json.pagination).to.have.property('totalItems');",
+                  "});",
+                  "",
+                  "if (pm.response.json().items.length > 0) {",
+                  "    var firstJob = pm.response.json().items[0];",
+                  "    pm.environment.set('jobId', firstJob.id);",
+                  "    console.log('Captured jobId: ' + firstJob.id);",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Jobs — Strong Matches",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs?recommendation=STRONG_MATCH&page=1&pageSize=20",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs"],
+              "query": [
+                { "key": "recommendation", "value": "STRONG_MATCH" },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Lists only strong match jobs."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "pm.test('All returned jobs are STRONG_MATCH', function () {",
+                  "    var json = pm.response.json();",
+                  "    json.items.forEach(function(job) {",
+                  "        if (job.match) {",
+                  "            pm.expect(job.match.recommendation).to.equal('STRONG_MATCH');",
+                  "        }",
+                  "    });",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Jobs — Saved",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs?saved=true&page=1&pageSize=20",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs"],
+              "query": [
+                { "key": "saved", "value": "true" },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Lists saved jobs."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Jobs — Hidden",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs?hidden=true&page=1&pageSize=20",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs"],
+              "query": [
+                { "key": "hidden", "value": "true" },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Lists hidden jobs."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Jobs — Not Analyzed",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs?analysisStatus=PENDING,FAILED&page=1&pageSize=20",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs"],
+              "query": [
+                { "key": "analysisStatus", "value": "PENDING,FAILED" },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Lists jobs that have not been successfully analyzed (PENDING or FAILED analysis status)."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Jobs — Filtered by Type and Language",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs?employmentType=WORKING_STUDENT,FULL_TIME&germanRequirement=NOT_MENTIONED,OPTIONAL&minScore=70&page=1&pageSize=20",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs"],
+              "query": [
+                { "key": "employmentType", "value": "WORKING_STUDENT,FULL_TIME" },
+                { "key": "germanRequirement", "value": "NOT_MENTIONED,OPTIONAL" },
+                { "key": "minScore", "value": "70" },
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" }
+              ]
+            },
+            "description": "Lists jobs filtered by employment type, German requirement, and minimum match score."
+          },
+          "response": [],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Job Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs/{{jobId}}",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs", "{{jobId}}"]
+            },
+            "description": "Returns full job details including analysis and match component scores.\n\n**200 OK** — Full job record.\n**404 JOB_NOT_FOUND**"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"3dfc86c8-7e77-435a-8599-41ec4c0091de\",\n  \"title\": \"Working Student Backend Engineering\",\n  \"normalizedTitle\": \"working student backend engineering\",\n  \"company\": { \"id\": \"7771e256-06d4-44ab-aace-b21b506dfb6c\", \"name\": \"Example GmbH\", \"websiteUrl\": \"https://example.com\" },\n  \"location\": \"Berlin, Germany\",\n  \"employmentType\": \"WORKING_STUDENT\",\n  \"workplaceType\": \"HYBRID\",\n  \"descriptionText\": \"Sanitized job description...\",\n  \"salary\": { \"minimum\": null, \"maximum\": null, \"currency\": null },\n  \"publishedAt\": \"2026-06-18T08:00:00.000Z\",\n  \"expiresAt\": null,\n  \"firstCollectedAt\": \"2026-06-18T09:00:00.000Z\",\n  \"lastCollectedAt\": \"2026-06-19T06:00:00.000Z\",\n  \"active\": true,\n  \"saved\": false,\n  \"hidden\": false,\n  \"sourceReferences\": [\n    {\n      \"sourceId\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n      \"sourceName\": \"Example Greenhouse Board\",\n      \"sourceType\": \"GREENHOUSE\",\n      \"externalJobId\": \"123\",\n      \"originalUrl\": \"https://boards.greenhouse.io/example/jobs/123\",\n      \"firstSeenAt\": \"2026-06-18T09:00:00.000Z\",\n      \"lastSeenAt\": \"2026-06-19T06:00:00.000Z\"\n    }\n  ],\n  \"analysis\": {\n    \"status\": \"COMPLETED\",\n    \"requiredSkills\": [\"Node.js\", \"TypeScript\", \"PostgreSQL\"],\n    \"preferredSkills\": [\"AWS\"],\n    \"germanRequirement\": \"OPTIONAL\",\n    \"germanLevel\": null,\n    \"englishRequirement\": \"REQUIRED\",\n    \"minimumYearsExperience\": 1,\n    \"seniority\": \"WORKING_STUDENT\",\n    \"employmentType\": \"WORKING_STUDENT\",\n    \"workplaceType\": \"HYBRID\",\n    \"educationRequirements\": [\"Currently enrolled in a relevant degree\"],\n    \"evidence\": [{ \"category\": \"LANGUAGE\", \"text\": \"Our company language is English.\" }],\n    \"confidence\": 0.94,\n    \"analyzedAt\": \"2026-06-19T06:01:00.000Z\"\n  },\n  \"match\": {\n    \"overallScore\": 88,\n    \"recommendation\": \"STRONG_MATCH\",\n    \"componentScores\": { \"skills\": 92, \"language\": 100, \"experience\": 85, \"role\": 95, \"employmentType\": 100, \"location\": 75, \"workAuthorization\": 80 },\n    \"matchedSkills\": [\"Node.js\", \"TypeScript\", \"PostgreSQL\"],\n    \"missingSkills\": [\"AWS\"],\n    \"strengths\": [\"The required backend technologies match the profile.\", \"German is not mandatory.\"],\n    \"concerns\": [\"The role is hybrid in Berlin.\", \"AWS is preferred.\"],\n    \"appliedPenalties\": [],\n    \"scoringVersion\": \"1.0\",\n    \"profileVersion\": 3,\n    \"analysisVersion\": \"1.0\",\n    \"stale\": false,\n    \"calculatedAt\": \"2026-06-19T06:01:01.000Z\"\n  }\n}"
+            },
+            {
+              "name": "404 Not Found",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"JOB_NOT_FOUND\",\n  \"message\": \"Job not found.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-23T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Job has required detail fields', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json).to.have.property('id');",
+                  "        pm.expect(json).to.have.property('title');",
+                  "        pm.expect(json).to.have.property('sourceReferences');",
+                  "        pm.expect(json.sourceReferences).to.be.an('array');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Save Job",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs/{{jobId}}/save",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs", "{{jobId}}", "save"]
+            },
+            "description": "Saves a job. Idempotent — repeated calls return the same result without errors.\n\nDoes not create application-tracking data.\n\n**200 OK** — Job saved.\n**404 JOB_NOT_FOUND**"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"jobId\": \"3dfc86c8-7e77-435a-8599-41ec4c0091de\",\n  \"saved\": true,\n  \"savedAt\": \"2026-06-19T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('saved is true', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json.saved).to.be.true;",
+                  "        pm.expect(json).to.have.property('savedAt');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE Unsave Job",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs/{{jobId}}/save",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs", "{{jobId}}", "save"]
+            },
+            "description": "Removes saved state from a job. Idempotent.\n\n**204 No Content** — Unsaved.\n**404 JOB_NOT_FOUND**"
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([204, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Hide Job",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs/{{jobId}}/hide",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs", "{{jobId}}", "hide"]
+            },
+            "description": "Hides a job. Idempotent. A saved job may also be hidden.\n\n**200 OK** — Job hidden.\n**404 JOB_NOT_FOUND**"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"jobId\": \"3dfc86c8-7e77-435a-8599-41ec4c0091de\",\n  \"hidden\": true,\n  \"hiddenAt\": \"2026-06-19T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('hidden is true', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json.hidden).to.be.true;",
+                  "        pm.expect(json).to.have.property('hiddenAt');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "DELETE Unhide Job",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/jobs/{{jobId}}/hide",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["jobs", "{{jobId}}", "hide"]
+            },
+            "description": "Removes hidden state from a job. Idempotent.\n\n**204 No Content** — Unhidden.\n**404 JOB_NOT_FOUND**"
+          },
+          "response": [
+            {
+              "name": "204 No Content",
+              "status": "No Content",
+              "code": 204,
+              "header": [],
+              "body": ""
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 204 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([204, 404]);",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Collection Runs",
+      "description": "Collection run history, details, and retry.",
+      "item": [
+        {
+          "name": "GET Collection Runs",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/collector-runs?page=1&pageSize=20",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["collector-runs"],
+              "query": [
+                { "key": "page", "value": "1" },
+                { "key": "pageSize", "value": "20" },
+                { "key": "sourceId", "value": "{{sourceId}}", "description": "Filter by source UUID", "disabled": true },
+                { "key": "status", "value": "", "description": "PENDING | RUNNING | COMPLETED | PARTIAL | FAILED | CANCELLED (CSV)", "disabled": true },
+                { "key": "triggerType", "value": "", "description": "MANUAL | SCHEDULED | RETRY (CSV)", "disabled": true }
+              ]
+            },
+            "description": "Returns paginated collection run history.\n\nFilter by `sourceId`, `status`, or `triggerType` as needed."
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"items\": [\n    {\n      \"id\": \"99b6d0f7-6312-4ef3-bb3d-ece99788e503\",\n      \"source\": { \"id\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\", \"name\": \"Example Greenhouse Board\", \"type\": \"GREENHOUSE\" },\n      \"triggerType\": \"MANUAL\",\n      \"status\": \"COMPLETED\",\n      \"statistics\": { \"jobsDiscovered\": 30, \"jobsCreated\": 12, \"jobsUpdated\": 16, \"duplicatesDetected\": 2, \"jobsSkipped\": 0, \"analysisFailures\": 1 },\n      \"retryCount\": 0,\n      \"startedAt\": \"2026-06-19T10:30:02.000Z\",\n      \"finishedAt\": \"2026-06-19T10:31:14.000Z\",\n      \"durationMs\": 72000,\n      \"errorSummary\": null,\n      \"createdAt\": \"2026-06-19T10:30:00.000Z\"\n    }\n  ],\n  \"pagination\": { \"page\": 1, \"pageSize\": 20, \"totalItems\": 1, \"totalPages\": 1 }\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response has items and pagination', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('items');",
+                  "    pm.expect(json).to.have.property('pagination');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "GET Collection Run Details",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/collector-runs/{{runId}}",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["collector-runs", "{{runId}}"]
+            },
+            "description": "Returns full collection run details including per-job errors.\n\n**200 OK** — Run details.\n**404 COLLECTOR_RUN_NOT_FOUND**"
+          },
+          "response": [
+            {
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"id\": \"99b6d0f7-6312-4ef3-bb3d-ece99788e503\",\n  \"source\": { \"id\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\", \"name\": \"Example Greenhouse Board\", \"type\": \"GREENHOUSE\" },\n  \"triggerType\": \"MANUAL\",\n  \"status\": \"PARTIAL\",\n  \"statistics\": { \"jobsDiscovered\": 30, \"jobsCreated\": 12, \"jobsUpdated\": 15, \"duplicatesDetected\": 2, \"jobsSkipped\": 1, \"analysisFailures\": 1 },\n  \"retryCount\": 0,\n  \"startedAt\": \"2026-06-19T10:30:02.000Z\",\n  \"finishedAt\": \"2026-06-19T10:31:14.000Z\",\n  \"heartbeatAt\": \"2026-06-19T10:31:12.000Z\",\n  \"errorSummary\": \"Two jobs could not be fully processed.\",\n  \"errors\": [\n    {\n      \"id\": \"89833555-e24f-48c7-b58f-a2ce7f4e725a\",\n      \"stage\": \"ANALYSIS\",\n      \"errorCode\": \"AI_OUTPUT_INVALID\",\n      \"message\": \"The AI provider returned invalid structured output.\",\n      \"externalJobId\": \"456\",\n      \"sourceUrl\": \"https://boards.greenhouse.io/example/jobs/456\",\n      \"retryable\": true,\n      \"createdAt\": \"2026-06-19T10:30:45.000Z\"\n    }\n  ],\n  \"createdAt\": \"2026-06-19T10:30:00.000Z\",\n  \"updatedAt\": \"2026-06-19T10:31:14.000Z\"\n}"
+            },
+            {
+              "name": "404 Not Found",
+              "status": "Not Found",
+              "code": 404,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"COLLECTOR_RUN_NOT_FOUND\",\n  \"message\": \"Collection run not found.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-23T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200 or 404', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([200, 404]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 200) {",
+                  "    pm.test('Run has id, status, and statistics', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json).to.have.property('id');",
+                  "        pm.expect(json).to.have.property('status');",
+                  "        pm.expect(json).to.have.property('statistics');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "POST Retry Collection Run",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/collector-runs/{{runId}}/retry",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["collector-runs", "{{runId}}", "retry"]
+            },
+            "description": "Retries a FAILED or PARTIAL collection run.\n\n**202 Accepted** — New retry run queued with `triggerType: RETRY`.\n**404 COLLECTOR_RUN_NOT_FOUND**\n**409 RUN_NOT_RETRYABLE** — Original run is not FAILED or PARTIAL.\n**409 ACTIVE_COLLECTION_RUN_EXISTS** — Source already has an active run.\n**422 SOURCE_DISABLED**"
+          },
+          "response": [
+            {
+              "name": "202 Accepted",
+              "status": "Accepted",
+              "code": 202,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"runId\": \"cd9cf5e3-4f5e-4f50-bbbb-9906ced9ccb2\",\n  \"sourceId\": \"8c52cb13-f1d5-493c-bd9a-826dfa64ffda\",\n  \"triggerType\": \"RETRY\",\n  \"status\": \"PENDING\",\n  \"retryOfRunId\": \"99b6d0f7-6312-4ef3-bb3d-ece99788e503\",\n  \"createdAt\": \"2026-06-19T10:40:00.000Z\"\n}"
+            },
+            {
+              "name": "409 Not Retryable",
+              "status": "Conflict",
+              "code": 409,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"errorCode\": \"RUN_NOT_RETRYABLE\",\n  \"message\": \"Only FAILED or PARTIAL runs can be retried.\",\n  \"requestId\": \"req_example\",\n  \"timestamp\": \"2026-06-23T10:30:00.000Z\"\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 202, 404, 409, or 422', function () {",
+                  "    pm.expect(pm.response.code).to.be.oneOf([202, 404, 409, 422]);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "if (pm.response.code === 202) {",
+                  "    pm.test('Retry run has PENDING status and RETRY triggerType', function () {",
+                  "        var json = pm.response.json();",
+                  "        pm.expect(json.status).to.equal('PENDING');",
+                  "        pm.expect(json.triggerType).to.equal('RETRY');",
+                  "        pm.expect(json).to.have.property('retryOfRunId');",
+                  "    });",
+                  "}"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Dashboard",
+      "description": "Dashboard summary counts and latest collection run status.",
+      "item": [
+        {
+          "name": "GET Dashboard Summary",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Accept", "value": "application/json" },
+              { "key": "X-Request-ID", "value": "{{$guid}}" }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}{{apiPrefix}}/dashboard/summary",
+              "host": ["{{baseUrl}}{{apiPrefix}}"],
+              "path": ["dashboard", "summary"]
+            },
+            "description": "Returns aggregate counts and the latest collection run.\n\nWhen no profile is configured, `profileConfigured` is `false` and `strongMatches` is `0`.\n\nJob cards on the dashboard are loaded separately via `GET /jobs`."
+          },
+          "response": [
+            {
+              "name": "200 OK (Profile Configured)",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"profileConfigured\": true,\n  \"counts\": {\n    \"activeJobs\": 1240,\n    \"newJobsLast24Hours\": 38,\n    \"strongMatches\": 16,\n    \"savedJobs\": 9,\n    \"hiddenJobs\": 27,\n    \"notAnalyzedJobs\": 4\n  },\n  \"latestCollectionRun\": {\n    \"id\": \"99b6d0f7-6312-4ef3-bb3d-ece99788e503\",\n    \"sourceName\": \"Example Greenhouse Board\",\n    \"status\": \"COMPLETED\",\n    \"finishedAt\": \"2026-06-19T10:31:14.000Z\",\n    \"jobsCreated\": 12,\n    \"jobsUpdated\": 16\n  }\n}"
+            },
+            {
+              "name": "200 OK (No Profile)",
+              "status": "OK",
+              "code": 200,
+              "header": [{ "key": "Content-Type", "value": "application/json" }],
+              "body": "{\n  \"profileConfigured\": false,\n  \"counts\": {\n    \"activeJobs\": 1240,\n    \"newJobsLast24Hours\": 38,\n    \"strongMatches\": 0,\n    \"savedJobs\": 9,\n    \"hiddenJobs\": 27,\n    \"notAnalyzedJobs\": 1240\n  },\n  \"latestCollectionRun\": null\n}"
+            }
+          ],
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status code is 200', function () {",
+                  "    pm.response.to.have.status(200);",
+                  "});",
+                  "",
+                  "pm.test('Response is JSON', function () {",
+                  "    pm.response.to.be.json;",
+                  "});",
+                  "",
+                  "pm.test('Has profileConfigured and counts', function () {",
+                  "    var json = pm.response.json();",
+                  "    pm.expect(json).to.have.property('profileConfigured');",
+                  "    pm.expect(json).to.have.property('counts');",
+                  "    pm.expect(json.counts).to.have.property('activeJobs');",
+                  "    pm.expect(json.counts).to.have.property('strongMatches');",
+                  "    pm.expect(json.counts).to.have.property('savedJobs');",
+                  "});"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

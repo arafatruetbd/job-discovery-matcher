@@ -1,0 +1,358 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum LanguageLevel {
+  NONE
+  A1
+  A2
+  B1
+  B2
+  C1
+  C2
+  NATIVE
+  UNKNOWN
+}
+
+enum LanguageRequirement {
+  NOT_MENTIONED
+  OPTIONAL
+  PREFERRED
+  REQUIRED
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  WORKING_STUDENT
+  INTERNSHIP
+  CONTRACT
+  TEMPORARY
+  UNKNOWN
+}
+
+enum WorkplaceType {
+  REMOTE
+  HYBRID
+  ONSITE
+  UNKNOWN
+}
+
+enum SkillLevel {
+  BEGINNER
+  INTERMEDIATE
+  ADVANCED
+  EXPERT
+}
+
+enum WorkAuthorization {
+  AUTHORIZED_GERMANY
+  STUDENT_RESIDENCE
+  REQUIRES_SPONSORSHIP
+  NOT_SPECIFIED
+}
+
+enum GermanFilterPreference {
+  HIDE_INCOMPATIBLE
+  SHOW_WITH_WARNING
+  SHOW_ALL
+}
+
+enum JobSourceType {
+  GREENHOUSE
+  LEVER
+  PERSONIO
+  COMPANY_CAREER_PAGE
+}
+
+enum AnalysisStatus {
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+  NOT_REQUIRED
+}
+
+enum Seniority {
+  WORKING_STUDENT
+  INTERN
+  JUNIOR
+  MID
+  SENIOR
+  LEAD
+  MANAGER
+  UNKNOWN
+}
+
+enum MatchRecommendation {
+  STRONG_MATCH
+  GOOD_MATCH
+  PARTIAL_MATCH
+  LOW_MATCH
+  NOT_ANALYZED
+}
+
+enum CollectorRunStatus {
+  PENDING
+  RUNNING
+  COMPLETED
+  PARTIAL
+  FAILED
+  CANCELLED
+}
+
+enum CollectorTriggerType {
+  MANUAL
+  SCHEDULED
+  RETRY
+}
+
+enum CollectorErrorStage {
+  SOURCE_CONFIGURATION
+  COLLECTION
+  PARSING
+  NORMALIZATION
+  DEDUPLICATION
+  PERSISTENCE
+  ANALYSIS
+  MATCHING
+  UNKNOWN
+}
+
+model CandidateProfile {
+  id                       String                 @id @default("00000000-0000-0000-0000-000000000001") @db.Uuid
+  profileVersion           Int                    @default(1) @map("profile_version")
+  displayName              String?                @map("display_name") @db.VarChar(150)
+  currentLocation          String?                @map("current_location") @db.VarChar(255)
+  totalYearsExperience     Decimal                @map("total_years_experience") @db.Decimal(4, 1)
+  germanLevel              LanguageLevel          @map("german_level")
+  englishLevel             LanguageLevel          @map("english_level")
+  workAuthorization        WorkAuthorization      @map("work_authorization")
+  targetRoles              String[]               @map("target_roles")
+  preferredEmploymentTypes String[]               @map("preferred_employment_types")
+  preferredLocations       String[]               @map("preferred_locations")
+  preferredWorkplaceTypes  String[]               @map("preferred_workplace_types")
+  minimumMatchScore        Int                    @map("minimum_match_score") @db.SmallInt
+  germanFilterPreference   GermanFilterPreference @map("german_filter_preference")
+  createdAt                DateTime               @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt                DateTime               @updatedAt @map("updated_at") @db.Timestamptz
+  skills                   ProfileSkill[]
+  jobMatches               JobMatch[]
+
+  @@map("candidate_profiles")
+}
+
+model ProfileSkill {
+  id              String           @id @default(uuid()) @db.Uuid
+  profileId       String           @map("profile_id") @db.Uuid
+  normalizedName  String           @map("normalized_name") @db.VarChar(150)
+  displayName     String           @map("display_name") @db.VarChar(150)
+  level           SkillLevel
+  yearsExperience Decimal?         @map("years_experience") @db.Decimal(4, 1)
+  priority        Int              @db.SmallInt
+  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz
+  profile         CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, normalizedName], map: "ux_profile_skills_profile_name")
+  @@map("profile_skills")
+}
+
+model JobSource {
+  id                  String               @id @default(uuid()) @db.Uuid
+  name                String               @unique(map: "ux_job_sources_name") @db.VarChar(150)
+  type                JobSourceType
+  baseUrl             String?              @map("base_url")
+  enabled             Boolean              @default(true)
+  schedule            String?              @db.VarChar(100)
+  configuration       Json                 @default("{}") @db.JsonB
+  lastSuccessfulRunAt DateTime?            @map("last_successful_run_at") @db.Timestamptz
+  createdAt           DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt           DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  sourceReferences    JobSourceReference[]
+  collectorRuns       CollectorRun[]
+
+  @@index([enabled, schedule], map: "ix_job_sources_enabled_schedule")
+  @@map("job_sources")
+}
+
+model Company {
+  id             String   @id @default(uuid()) @db.Uuid
+  name           String   @db.VarChar(255)
+  normalizedName String   @unique(map: "ux_companies_normalized_name") @map("normalized_name") @db.VarChar(255)
+  websiteUrl     String?  @map("website_url")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt      DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  jobs           Job[]
+
+  @@map("companies")
+}
+
+model Job {
+  id                 String               @id @default(uuid()) @db.Uuid
+  companyId          String               @map("company_id") @db.Uuid
+  title              String               @db.VarChar(300)
+  normalizedTitle    String               @map("normalized_title") @db.VarChar(300)
+  locationText       String?              @map("location_text") @db.VarChar(300)
+  normalizedLocation String?              @map("normalized_location") @db.VarChar(300)
+  descriptionText    String               @map("description_text")
+  employmentType     EmploymentType       @map("employment_type")
+  workplaceType      WorkplaceType        @map("workplace_type")
+  salaryMin          Decimal?             @map("salary_min") @db.Decimal(12, 2)
+  salaryMax          Decimal?             @map("salary_max") @db.Decimal(12, 2)
+  currency           String?              @db.Char(3)
+  publishedAt        DateTime?            @map("published_at") @db.Timestamptz
+  expiresAt          DateTime?            @map("expires_at") @db.Timestamptz
+  isActive           Boolean              @default(true) @map("is_active")
+  contentHash        String               @map("content_hash") @db.VarChar(64)
+  firstCollectedAt   DateTime             @map("first_collected_at") @db.Timestamptz
+  lastCollectedAt    DateTime             @map("last_collected_at") @db.Timestamptz
+  savedAt            DateTime?            @map("saved_at") @db.Timestamptz
+  hiddenAt           DateTime?            @map("hidden_at") @db.Timestamptz
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  company            Company              @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  sourceReferences   JobSourceReference[]
+  analysis           JobAnalysis?
+  matches            JobMatch[]
+
+  @@index([isActive, hiddenAt, publishedAt(sort: Desc)], map: "ix_jobs_active_score_query")
+  @@index([companyId, normalizedTitle, normalizedLocation], map: "ix_jobs_company_title_location")
+  @@index([lastCollectedAt(sort: Desc)], map: "ix_jobs_last_collected")
+  @@map("jobs")
+}
+
+model JobSourceReference {
+  id                String    @id @default(uuid()) @db.Uuid
+  jobId             String    @map("job_id") @db.Uuid
+  sourceId          String    @map("source_id") @db.Uuid
+  externalJobId     String?   @map("external_job_id") @db.VarChar(255)
+  originalUrl       String    @map("original_url")
+  canonicalUrl      String    @map("canonical_url")
+  sourcePublishedAt DateTime? @map("source_published_at") @db.Timestamptz
+  sourceExpiresAt   DateTime? @map("source_expires_at") @db.Timestamptz
+  firstSeenAt       DateTime  @map("first_seen_at") @db.Timestamptz
+  lastSeenAt        DateTime  @map("last_seen_at") @db.Timestamptz
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz
+  job               Job       @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  source            JobSource @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+
+  @@unique([sourceId, canonicalUrl], map: "ux_source_reference_url")
+  @@index([jobId], map: "ix_source_reference_job")
+  @@map("job_source_references")
+}
+
+model JobAnalysis {
+  id                     String              @id @default(uuid()) @db.Uuid
+  jobId                  String              @unique(map: "ux_job_analyses_job") @map("job_id") @db.Uuid
+  status                 AnalysisStatus
+  requiredSkills         String[]            @map("required_skills")
+  preferredSkills        String[]            @map("preferred_skills")
+  germanRequirement      LanguageRequirement @map("german_requirement")
+  germanLevel            LanguageLevel?      @map("german_level")
+  englishRequirement     LanguageRequirement @map("english_requirement")
+  minimumYearsExperience Decimal?            @map("minimum_years_experience") @db.Decimal(4, 1)
+  seniority              Seniority
+  employmentType         EmploymentType      @map("employment_type")
+  workplaceType          WorkplaceType       @map("workplace_type")
+  educationRequirements  Json                @default("[]") @map("education_requirements") @db.JsonB
+  evidence               Json                @default("{}") @db.JsonB
+  confidence             Decimal             @db.Decimal(4, 3)
+  analysisSchemaVersion  String              @map("analysis_schema_version") @db.VarChar(50)
+  promptVersion          String?             @map("prompt_version") @db.VarChar(50)
+  modelName              String?             @map("model_name") @db.VarChar(150)
+  processingDurationMs   Int?                @map("processing_duration_ms")
+  errorCode              String?             @map("error_code") @db.VarChar(100)
+  errorMessage           String?             @map("error_message")
+  analyzedAt             DateTime?           @map("analyzed_at") @db.Timestamptz
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  job                    Job                 @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([status], map: "ix_job_analyses_status")
+  @@map("job_analyses")
+}
+
+model JobMatch {
+  id                     String              @id @default(uuid()) @db.Uuid
+  jobId                  String              @map("job_id") @db.Uuid
+  profileId              String?             @map("profile_id") @db.Uuid
+  overallScore           Int                 @map("overall_score") @db.SmallInt
+  recommendation         MatchRecommendation
+  skillScore             Int                 @map("skill_score") @db.SmallInt
+  languageScore          Int                 @map("language_score") @db.SmallInt
+  experienceScore        Int                 @map("experience_score") @db.SmallInt
+  roleScore              Int                 @map("role_score") @db.SmallInt
+  employmentTypeScore    Int                 @map("employment_type_score") @db.SmallInt
+  locationScore          Int                 @map("location_score") @db.SmallInt
+  workAuthorizationScore Int                 @map("work_authorization_score") @db.SmallInt
+  matchedSkills          String[]            @map("matched_skills")
+  missingSkills          String[]            @map("missing_skills")
+  strengths              String[]
+  concerns               String[]
+  appliedPenalties       Json                @default("[]") @map("applied_penalties") @db.JsonB
+  scoringVersion         String              @map("scoring_version") @db.VarChar(50)
+  profileVersion         Int                 @map("profile_version")
+  analysisVersion        String              @map("analysis_version") @db.VarChar(50)
+  isStale                Boolean             @default(false) @map("is_stale")
+  staleAt                DateTime?           @map("stale_at") @db.Timestamptz
+  calculatedAt           DateTime            @map("calculated_at") @db.Timestamptz
+  createdAt              DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt              DateTime            @updatedAt @map("updated_at") @db.Timestamptz
+  job                    Job                 @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  profile                CandidateProfile?   @relation(fields: [profileId], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, profileId], map: "ux_job_matches_job_profile")
+  @@index([isStale, recommendation, overallScore(sort: Desc)], map: "ix_job_matches_dashboard")
+  @@index([overallScore(sort: Desc)], map: "ix_job_matches_score")
+  @@map("job_matches")
+}
+
+model CollectorRun {
+  id                 String               @id @default(uuid()) @db.Uuid
+  sourceId           String               @map("source_id") @db.Uuid
+  triggerType        CollectorTriggerType @map("trigger_type")
+  status             CollectorRunStatus
+  jobsDiscovered     Int                  @default(0) @map("jobs_discovered")
+  jobsCreated        Int                  @default(0) @map("jobs_created")
+  jobsUpdated        Int                  @default(0) @map("jobs_updated")
+  duplicatesDetected Int                  @default(0) @map("duplicates_detected")
+  jobsSkipped        Int                  @default(0) @map("jobs_skipped")
+  analysisFailures   Int                  @default(0) @map("analysis_failures")
+  retryCount         Int                  @default(0) @map("retry_count")
+  startedAt          DateTime?            @map("started_at") @db.Timestamptz
+  finishedAt         DateTime?            @map("finished_at") @db.Timestamptz
+  heartbeatAt        DateTime?            @map("heartbeat_at") @db.Timestamptz
+  errorSummary       String?              @map("error_summary")
+  createdAt          DateTime             @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt          DateTime             @updatedAt @map("updated_at") @db.Timestamptz
+  source             JobSource            @relation(fields: [sourceId], references: [id], onDelete: Restrict)
+  errors             CollectorRunError[]
+
+  @@index([sourceId, createdAt(sort: Desc)], map: "ix_collector_runs_source_created")
+  @@index([status, createdAt], map: "ix_collector_runs_status")
+  @@map("collector_runs")
+}
+
+model CollectorRunError {
+  id             String              @id @default(uuid()) @db.Uuid
+  collectorRunId String              @map("collector_run_id") @db.Uuid
+  stage          CollectorErrorStage
+  errorCode      String              @map("error_code") @db.VarChar(100)
+  message        String
+  externalJobId  String?             @map("external_job_id") @db.VarChar(255)
+  sourceUrl      String?             @map("source_url")
+  retryable      Boolean             @default(false)
+  details        Json                @default("{}") @db.JsonB
+  createdAt      DateTime            @default(now()) @map("created_at") @db.Timestamptz
+  collectorRun   CollectorRun        @relation(fields: [collectorRunId], references: [id], onDelete: Cascade)
+
+  @@index([collectorRunId, createdAt], map: "ix_collector_run_errors_run")
+  @@map("collector_run_errors")
+}

@@ -1,0 +1,19 @@
+[
+  {
+    "id": "lever-job-201",
+    "text": "Platform Engineer",
+    "createdAt": 1781604000000,
+    "hostedUrl": "https://jobs.lever.co/example/lever-job-201",
+    "categories": {}
+  },
+  {
+    "id": "lever-job-202",
+    "text": "API Engineer",
+    "createdAt": 1781604000000,
+    "description": null,
+    "lists": null,
+    "hostedUrl": "https://jobs.lever.co/example/lever-job-202",
+    "categories": null,
+    "salaryDescription": null
+  }
+]

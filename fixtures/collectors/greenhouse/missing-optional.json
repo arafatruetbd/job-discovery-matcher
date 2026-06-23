@@ -1,0 +1,19 @@
+{
+  "jobs": [
+    {
+      "id": 201,
+      "title": "Platform Engineer",
+      "absolute_url": "https://boards.greenhouse.io/example/jobs/201",
+      "updated_at": "2026-06-15T12:00:00-04:00",
+      "metadata": []
+    },
+    {
+      "id": 202,
+      "title": "API Engineer",
+      "absolute_url": "https://boards.greenhouse.io/example/jobs/202",
+      "location": null,
+      "content": null,
+      "metadata": []
+    }
+  ]
+}

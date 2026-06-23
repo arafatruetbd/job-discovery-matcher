@@ -1,0 +1,47 @@
+{
+  "jobs": [
+    {
+      "id": 101,
+      "title": "Backend Engineer",
+      "absolute_url": "https://boards.greenhouse.io/example/jobs/101",
+      "location": {
+        "name": "Berlin, Germany"
+      },
+      "updated_at": "2026-06-18T09:30:00-04:00",
+      "content": "<p>Build APIs with TypeScript, Node.js, and PostgreSQL.</p>",
+      "metadata": [
+        {
+          "name": "Salary",
+          "value": "EUR 65,000 - 80,000"
+        }
+      ]
+    },
+    {
+      "id": 102,
+      "title": "Full Stack Engineer",
+      "absolute_url": "https://boards.greenhouse.io/example/jobs/102",
+      "location": {
+        "name": "Remote - Germany"
+      },
+      "updated_at": "2026-06-17T10:00:00-04:00",
+      "content": "<p>Work across React, NestJS, and internal platform services.</p>",
+      "metadata": []
+    },
+    {
+      "id": 103,
+      "title": "Working Student Software Engineering",
+      "absolute_url": "https://boards.greenhouse.io/example/jobs/103",
+      "location": {
+        "name": "Munich, Germany"
+      },
+      "updated_at": "2026-06-16T08:15:00-04:00",
+      "content": "<p>Support backend teams with tests, data pipelines, and tooling.</p>",
+      "metadata": [
+        {
+          "name": "Employment Type",
+          "value": "Working Student"
+        }
+      ]
+    }
+  ]
+}

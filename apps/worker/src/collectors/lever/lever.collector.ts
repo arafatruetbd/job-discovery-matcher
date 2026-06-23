@@ -1,0 +1,161 @@
+import {
+  CollectorError,
+  type CollectorContext,
+  type CollectorValidationResult,
+  type JobCollector,
+  type JobSourceConfig,
+  type RawJob,
+} from '@job-matcher/shared';
+import { Inject, Injectable } from '@nestjs/common';
+import { parseLeverJobs } from './lever.parser.js';
+import {
+  FetchLeverHttpClient,
+  type LeverHttpClient,
+  type LeverHttpResponse,
+} from './lever-http.client.js';
+
+export const LEVER_HTTP_CLIENT = Symbol('LEVER_HTTP_CLIENT');
+
+@Injectable()
+export class LeverCollector implements JobCollector {
+  readonly type = 'LEVER' as const;
+
+  constructor(
+    @Inject(LEVER_HTTP_CLIENT)
+    private readonly httpClient: LeverHttpClient,
+  ) {}
+
+  validateConfiguration(source: JobSourceConfig): CollectorValidationResult {
+    const errors: string[] = [];
+    const siteId = source.configuration.siteId;
+
+    if (typeof siteId !== 'string' || siteId.trim().length === 0) {
+      errors.push('configuration.siteId is required for Lever sources.');
+    }
+    if (source.baseUrl !== null && !isValidUrl(source.baseUrl)) {
+      errors.push('baseUrl must be a valid URL when provided.');
+    }
+
+    return {
+      valid: errors.length === 0,
+      errors,
+    };
+  }
+
+  async collect(source: JobSourceConfig, context: CollectorContext): Promise<RawJob[]> {
+    const validation = this.validateConfiguration(source);
+    if (!validation.valid) {
+      throw new CollectorError('INVALID_CONFIGURATION', validation.errors.join(' '), false);
+    }
+
+    const response = await this.requestWithRetries(buildLeverUrl(source), context);
+    if (response.status === 401 || response.status === 403) {
+      throw new CollectorError('ACCESS_DENIED', `Lever returned ${response.status}.`, false);
+    }
+    if (response.status === 429) {
+      throw new CollectorError('RATE_LIMITED', 'Lever rate limit was reached.', true);
+    }
+    if (response.status >= 500) {
+      throw new CollectorError('SOURCE_UNAVAILABLE', `Lever returned ${response.status}.`, true);
+    }
+    if (response.status < 200 || response.status >= 300) {
+      throw new CollectorError('SOURCE_UNAVAILABLE', `Lever returned ${response.status}.`, false);
+    }
+
+    return parseLeverJobs(response.body, source);
+  }
+
+  private async requestWithRetries(
+    url: string,
+    context: CollectorContext,
+  ): Promise<LeverHttpResponse> {
+    let attempt = 0;
+    let lastError: unknown;
+
+    while (attempt <= context.maxRetries) {
+      try {
+        if (attempt > 0 && context.requestDelayMs > 0) {
+          await delay(context.requestDelayMs * 2 ** (attempt - 1), context.signal);
+        }
+        const response = await this.httpClient.getJson(url, {
+          timeoutMs: context.requestTimeoutMs,
+          signal: context.signal,
+        });
+        if (isRecoverableStatus(response.status) && attempt < context.maxRetries) {
+          attempt += 1;
+          continue;
+        }
+        return response;
+      } catch (error) {
+        lastError = error;
+        if (!isRetryable(error) || attempt >= context.maxRetries) {
+          throw classifyRequestError(error);
+        }
+        attempt += 1;
+      }
+    }
+
+    throw classifyRequestError(lastError);
+  }
+}
+
+export const leverHttpClientProvider = {
+  provide: LEVER_HTTP_CLIENT,
+  useClass: FetchLeverHttpClient,
+};
+
+function buildLeverUrl(source: JobSourceConfig): string {
+  const baseUrl = source.baseUrl?.trim();
+  if (baseUrl) {
+    return withModeQuery(baseUrl);
+  }
+
+  const siteId = String(source.configuration.siteId).trim();
+  return `https://api.lever.co/v0/postings/${encodeURIComponent(siteId)}?mode=json`;
+}
+
+function withModeQuery(url: string): string {
+  const parsed = new URL(url);
+  if (!parsed.searchParams.has('mode')) {
+    parsed.searchParams.set('mode', 'json');
+  }
+  return parsed.toString();
+}
+
+function isRetryable(error: unknown): boolean {
+  return error instanceof CollectorError && error.retryable;
+}
+
+function isRecoverableStatus(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
+function classifyRequestError(error: unknown): Error {
+  if (error instanceof CollectorError) {
+    return error;
+  }
+  return new CollectorError('SOURCE_UNAVAILABLE', 'Lever request failed.', true);
+}
+
+function delay(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener(
+      'abort',
+      () => {
+        clearTimeout(timer);
+        reject(new CollectorError('TIMEOUT', 'Lever request delay was aborted.', true));
+      },
+      { once: true },
+    );
+  });
+}
+
+function isValidUrl(value: string): boolean {
+  try {
+    new URL(value);
+    return true;
+  } catch {
+    return false;
+  }
+}

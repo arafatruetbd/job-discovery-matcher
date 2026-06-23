@@ -1,0 +1,22 @@
+services:
+  postgres:
+    restart: unless-stopped
+    ports: !reset []
+
+  api:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LOG_FORMAT: json
+      TRUST_PROXY: true
+
+  worker:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      LOG_FORMAT: json
+
+  web:
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production

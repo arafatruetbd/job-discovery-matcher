@@ -655,6 +655,14 @@ LOG_LEVEL=error
 LOG_FORMAT=pretty
 ```
 
+Local integration tests can also run without a committed `.env.test`; the root
+`pnpm test:integration` command defaults to the same `DATABASE_URL` above. Start
+the isolated test database with:
+
+```bash
+docker compose -f docker-compose.test.yml up -d postgres-test
+```
+
 ### Test rules
 
 - scheduled collection is disabled unless specifically tested;

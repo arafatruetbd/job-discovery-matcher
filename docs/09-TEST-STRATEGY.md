@@ -689,17 +689,29 @@ Exact package-manager syntax may vary, but the repository should expose consiste
 ```json
 {
   "scripts": {
-    "test": "run all unit and component tests",
-    "test:unit": "run unit tests",
-    "test:integration": "run database/API/worker integration tests",
-    "test:e2e": "run Playwright E2E tests",
-    "test:coverage": "run coverage report",
-    "test:ci": "run required CI test suite"
+    "test": "pnpm test:unit",
+    "test:unit": "run unit/component tests that do not require PostgreSQL",
+    "test:integration": "run database-backed integration tests against the local test PostgreSQL",
+    "test:e2e": "run Docker Compose smoke tests",
+    "test:coverage": "run unit/component coverage report",
+    "test:ci": "run lint, typecheck, unit tests, integration tests, and build"
   }
 }
 ```
 
 The coding agent must document the actual commands in the root `README.md`.
+
+Current local integration setup:
+
+```bash
+docker compose -f docker-compose.test.yml up -d postgres-test
+pnpm test:integration
+```
+
+The integration command loads `.env.test` if present and otherwise uses
+`postgresql://jobmatcher_test:jobmatcher_test@localhost:5433/jobmatcher_test`.
+It applies database migrations before running the database and API suites, and
+it rejects database URLs that do not point to a local test database.
 
 ---
 

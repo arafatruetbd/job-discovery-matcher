@@ -2079,12 +2079,16 @@ meter {
   border-bottom: 1px solid #e2e8f0;
   padding: 20px 24px;
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  gap: 16px;
+}
+
+.jobs-filter-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
   gap: 16px;
 }
 
 .jobs-filters-panel .filter-actions {
-  grid-column: 1 / -1;
   display: flex;
   justify-content: flex-end;
   margin-top: 8px;
@@ -4048,7 +4052,6 @@ meter {
     grid-template-columns: 1fr;
   }
 }
-
 
 
 

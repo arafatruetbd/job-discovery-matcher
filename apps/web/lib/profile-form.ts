@@ -38,7 +38,7 @@ export const emptyProfileFormValues: ProfileFormValues = {
   preferredWorkplaceTypes: ['REMOTE'],
   minimumMatchScore: 60,
   germanFilterPreference: 'SHOW_WITH_WARNING',
-  skills: [{ displayName: '', level: 'INTERMEDIATE', yearsExperience: null, priority: 3 }],
+  skills: [],
 };
 
 export function profileToFormValues(profile: CandidateProfileResponse): ProfileFormValues {

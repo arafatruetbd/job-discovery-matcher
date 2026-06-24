@@ -1,10 +1,6 @@
 'use client';
 
-import type {
-  ApiErrorResponse,
-  CandidateProfileResponse,
-  UpsertProfileRequest,
-} from '@job-matcher/shared';
+
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { useEffect, useState } from 'react';
@@ -21,8 +17,14 @@ import { PageContainer } from '../../components/PageContainer';
 import { PageHeader } from '../../components/PageHeader';
 import { Card } from '../../components/Card';
 import { LoadingSkeleton } from '../../components/LoadingSkeleton';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
+import {
+  fetchProfile,
+  saveProfile,
+  resetProfile,
+  ProfileMissingError,
+  ApiRequestError,
+  getApiErrorMessage,
+} from '../../lib/jobs-api';
 
 const languageLevels = ['NONE', 'A1', 'A2', 'B1', 'B2', 'C1', 'C2', 'NATIVE', 'UNKNOWN'];
 const skillLevels = ['BEGINNER', 'INTERMEDIATE', 'ADVANCED', 'EXPERT'];
@@ -114,8 +116,8 @@ export function ProfilePageClient() {
       setStatusMessage('Profile reset successfully.');
       setTimeout(() => setStatusMessage(null), 5000);
     },
-    onError: () => {
-      setFormError('The profile could not be reset. Please try again.');
+    onError: (error) => {
+      setFormError(getApiErrorMessage(error, 'The profile could not be reset. Please try again.'));
     },
   });
 
@@ -169,12 +171,16 @@ export function ProfilePageClient() {
   }
 
   function onSubmit(values: ProfileFormValues) {
+    form.clearErrors();
+    setFormError(null);
+
     const errors = validateProfileForm(values);
     if (errors.length > 0) {
       for (const err of errors) {
         form.setError(apiFieldToFormField(err.field), { message: err.message });
       }
-      setFormError('Form has validation errors. Please check active tabs.');
+      setActiveTab(formFieldToTab(errors[0].field));
+      setFormError('Form has validation errors. Please review the highlighted fields.');
       return;
     }
 
@@ -228,25 +234,6 @@ export function ProfilePageClient() {
         <PageHeader
           title="Profile"
           description="Configure your candidate profile and matching criteria."
-          action={
-            <div style={{ display: 'flex', gap: '12px' }}>
-              <button
-                className="secondary-button danger-text"
-                type="button"
-                onClick={() => setShowResetConfirm(true)}
-              >
-                Reset Profile
-              </button>
-              <button
-                className="primary-button"
-                type="button"
-                onClick={() => void form.handleSubmit(onSubmit)()}
-                disabled={saveMutation.isPending}
-              >
-                {saveMutation.isPending ? 'Saving...' : 'Save Profile'}
-              </button>
-            </div>
-          }
         />
 
         <form
@@ -711,50 +698,7 @@ function CheckboxGroup({
   );
 }
 
-async function fetchProfile(): Promise<CandidateProfileResponse> {
-  const response = await fetch(`${API_BASE_URL}/profile`);
-  if (response.status === 404) {
-    throw new ProfileMissingError();
-  }
-  if (!response.ok) {
-    throw new Error('Profile could not be loaded.');
-  }
-  return response.json() as Promise<CandidateProfileResponse>;
-}
 
-async function saveProfile(payload: UpsertProfileRequest): Promise<CandidateProfileResponse> {
-  const response = await fetch(`${API_BASE_URL}/profile`, {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-  });
-
-  if (!response.ok) {
-    throw new ApiRequestError(await toApiError(response));
-  }
-
-  return response.json() as Promise<CandidateProfileResponse>;
-}
-
-async function resetProfile(): Promise<void> {
-  const response = await fetch(`${API_BASE_URL}/profile`, { method: 'DELETE' });
-  if (!response.ok) {
-    throw new Error('Profile could not be reset.');
-  }
-}
-
-async function toApiError(response: Response): Promise<ApiErrorResponse> {
-  try {
-    return (await response.json()) as ApiErrorResponse;
-  } catch {
-    return {
-      errorCode: 'INTERNAL_ERROR',
-      message: 'The request failed.',
-      requestId: 'req_unavailable',
-      timestamp: new Date().toISOString(),
-    };
-  }
-}
 
 function applyApiErrors(
   error: unknown,
@@ -790,6 +734,31 @@ function apiFieldToFormField(field: string): keyof ProfileFormValues {
   return field as keyof ProfileFormValues;
 }
 
+function formFieldToTab(field: string): TabType {
+  if (field.startsWith('skills')) {
+    return 'skills';
+  }
+  if (field === 'targetRoles' || field === 'targetRolesText') {
+    return 'experience';
+  }
+  if (
+    field === 'preferredEmploymentTypes' ||
+    field === 'preferredWorkplaceTypes' ||
+    field === 'preferredLocations' ||
+    field === 'preferredLocationsText' ||
+    field === 'minimumMatchScore'
+  ) {
+    return 'preferences';
+  }
+  if (field === 'germanLevel' || field === 'englishLevel' || field === 'germanFilterPreference') {
+    return 'languages';
+  }
+  if (field === 'workAuthorization') {
+    return 'work-auth';
+  }
+  return 'basic';
+}
+
 function formatEnum(value: string): string {
   if (!value) return '';
   return value
@@ -797,12 +766,4 @@ function formatEnum(value: string): string {
     .split('_')
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
-}
-
-class ProfileMissingError extends Error {}
-
-class ApiRequestError extends Error {
-  constructor(readonly response: ApiErrorResponse) {
-    super(response.message);
-  }
 }

@@ -1,7 +1,9 @@
 'use client';
 
 import type {
+  CollectorRunDetailResponse,
   CollectorRunSummaryResponse,
+  JobSourceResponse,
 } from '@job-matcher/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
@@ -10,6 +12,7 @@ import {
   fetchCollectorRun,
   fetchCollectorRuns,
   fetchSources,
+  getApiErrorMessage,
   queueSourceRun,
   retryCollectorRun,
 } from '../../lib/jobs-api';
@@ -32,6 +35,8 @@ export function CollectionRunsPageClient() {
   const currentSearch = searchParams.toString();
 
   const [inspectRunId, setInspectRunId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [retryError, setRetryError] = useState<string | null>(null);
 
   // Fetch all configured job sources for filter dropdowns
   const sourcesQuery = useQuery({
@@ -39,32 +44,29 @@ export function CollectionRunsPageClient() {
     queryFn: fetchSources,
   });
 
-  const tempRunsQuery = useQuery({
-    queryKey: ['collector-runs', 'temp-polling'],
-    queryFn: () => fetchCollectorRuns(''),
-    enabled: true,
-  });
-
-  const isAnyRunActive = useMemo(() => {
-    const runs = tempRunsQuery.data?.items ?? [];
-    return runs.some((run) => run.status === 'RUNNING' || run.status === 'PENDING');
-  }, [tempRunsQuery.data]);
-
-  // Main runs list query (with automatic polling if any run is currently active)
   const runsQuery = useQuery({
     queryKey: ['collector-runs', currentSearch],
     queryFn: () => fetchCollectorRuns(currentSearch),
-    refetchInterval: isAnyRunActive ? 5000 : false,
+    refetchInterval: (query) =>
+      hasActiveRuns(query.state.data?.items ?? []) ? 5000 : false,
   });
 
   const detailQuery = useQuery({
     queryKey: ['collector-run', inspectRunId],
     queryFn: () => fetchCollectorRun(inspectRunId ?? ''),
     enabled: Boolean(inspectRunId),
+    refetchInterval: (query) =>
+      isRunActive(query.state.data?.status) ? 7000 : false,
   });
+
+  const isAnyRunActive = useMemo(
+    () => hasActiveRuns(runsQuery.data?.items ?? []),
+    [runsQuery.data],
+  );
 
   useEffect(() => {
     if (!inspectRunId) return;
+    setRetryError(null);
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         setInspectRunId(null);
@@ -77,14 +79,19 @@ export function CollectionRunsPageClient() {
   const retryMutation = useMutation({
     mutationFn: retryCollectorRun,
     onSuccess: () => {
+      setRetryError(null);
       void queryClient.invalidateQueries({ queryKey: ['collector-runs'] });
       void queryClient.invalidateQueries({ queryKey: ['sources'] });
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
       setInspectRunId(null);
     },
+    onError: (error) =>
+      setRetryError(getApiErrorMessage(error, 'Collection run could not be retried.')),
   });
 
   const runAllMutation = useMutation({
     mutationFn: async () => {
+      setActionError(null);
       const enabledSources = sourcesQuery.data?.items.filter((s) => s.enabled) ?? [];
       if (enabledSources.length === 0) {
         throw new Error('No enabled job sources to run.');
@@ -94,8 +101,10 @@ export function CollectionRunsPageClient() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['collector-runs'] });
       void queryClient.invalidateQueries({ queryKey: ['sources'] });
-      void tempRunsQuery.refetch();
+      void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
+    onError: (error) =>
+      setActionError(getApiErrorMessage(error, 'Collection run could not be queued.')),
   });
 
   function updateParams(next: Record<string, string | null>) {
@@ -219,6 +228,12 @@ export function CollectionRunsPageClient() {
           }
         />
 
+        {actionError && (
+          <div className="inline-alert danger" role="alert" style={{ marginBottom: '20px' }}>
+            {actionError}
+          </div>
+        )}
+
         {/* Filter bar card */}
         <Card>
           <div className="filter-panel" style={{ display: 'flex', flexWrap: 'wrap', gap: '16px', alignItems: 'center' }}>
@@ -277,7 +292,7 @@ export function CollectionRunsPageClient() {
         </Card>
 
         {/* Run Inspect Details Drawer/Modal overlay */}
-        {inspectRunId && detailQuery.data && (
+        {inspectRunId && (
           <div
             className="dialog-backdrop"
             role="presentation"
@@ -357,146 +372,168 @@ export function CollectionRunsPageClient() {
                   flex: 1,
                 }}
               >
-                <div
-                  style={{
-                    padding: '24px',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: '24px',
-                  }}
-                >
-                {/* Summary Row */}
-                <div className="run-details-summary-grid">
-                  <div>
-                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Source</span>
-                    <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', wordBreak: 'break-word', display: 'block' }}>
-                      {detailQuery.data.source?.name ?? 'Unknown source'}
-                    </span>
+                {detailQuery.isLoading && (
+                  <div style={{ padding: '24px' }}>
+                    <LoadingSkeleton type="table" rows={4} />
                   </div>
+                )}
 
-                  <div>
-                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Status</span>
-                    <div style={{ display: 'inline-flex', alignItems: 'center' }}>
-                      <StatusBadge status={detailQuery.data.status} />
+                {detailQuery.isError && (
+                  <div style={{ padding: '24px' }}>
+                    <div className="inline-alert danger" role="alert">
+                      The requested collection run details could not be found or loaded.
                     </div>
                   </div>
+                )}
 
-                  <div>
-                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Trigger Type</span>
-                    <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block' }}>
-                      {formatEnum(detailQuery.data.triggerType)}
-                    </span>
-                  </div>
+                {!detailQuery.isLoading && !detailQuery.isError && detailQuery.data && (
+                  <div
+                    style={{
+                      padding: '24px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '24px',
+                    }}
+                  >
+                    {/* Summary Row */}
+                    <div className="run-details-summary-grid">
+                      <div>
+                        <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Source</span>
+                        <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', wordBreak: 'break-word', display: 'block' }}>
+                          {detailQuery.data.source?.name ?? 'Unknown source'}
+                        </span>
+                      </div>
 
-                  <div>
-                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Duration</span>
-                    <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block' }}>
-                      {getDuration(detailQuery.data)}
-                    </span>
-                  </div>
+                      <div>
+                        <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Status</span>
+                        <div style={{ display: 'inline-flex', alignItems: 'center' }}>
+                          <StatusBadge status={detailQuery.data.status} />
+                        </div>
+                      </div>
 
-                  <div>
-                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Started</span>
-                    <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block', lineHeight: 1.4 }}>
-                      {formatDateLines(detailQuery.data.startedAt ?? detailQuery.data.createdAt)?.date}
-                      <span style={{ display: 'block', color: '#64748b', fontSize: '12px', fontWeight: 500 }}>
-                        {formatDateLines(detailQuery.data.startedAt ?? detailQuery.data.createdAt)?.time}
-                      </span>
-                    </span>
-                  </div>
+                      <div>
+                        <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Trigger Type</span>
+                        <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block' }}>
+                          {formatEnum(detailQuery.data.triggerType)}
+                        </span>
+                      </div>
 
-                  <div>
-                    <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Finished</span>
-                    <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block', lineHeight: 1.4 }}>
-                      {detailQuery.data.finishedAt ? (
-                        <>
-                          {formatDateLines(detailQuery.data.finishedAt)?.date}
+                      <div>
+                        <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Duration</span>
+                        <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block' }}>
+                          {getDuration(detailQuery.data)}
+                        </span>
+                      </div>
+
+                      <div>
+                        <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Started</span>
+                        <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block', lineHeight: 1.4 }}>
+                          {formatDateLines(detailQuery.data.startedAt ?? detailQuery.data.createdAt)?.date}
                           <span style={{ display: 'block', color: '#64748b', fontSize: '12px', fontWeight: 500 }}>
-                            {formatDateLines(detailQuery.data.finishedAt)?.time}
+                            {formatDateLines(detailQuery.data.startedAt ?? detailQuery.data.createdAt)?.time}
                           </span>
-                        </>
-                      ) : (
-                        'Not finished'
-                      )}
-                    </span>
-                  </div>
-                </div>
+                        </span>
+                      </div>
 
-                {/* Statistics Grid */}
-                {detailQuery.data.statistics && (
-                  <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '20px' }}>
-                    <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', margin: '0 0 12px 0' }}>Statistics</h3>
-                    <div className="run-details-stats-grid">
-                      <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Discovered</div>
-                        <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsDiscovered}</div>
-                      </div>
-                      <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Created</div>
-                        <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsCreated}</div>
-                      </div>
-                      <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Updated</div>
-                        <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsUpdated}</div>
-                      </div>
-                      <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Skipped</div>
-                        <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsSkipped}</div>
-                      </div>
-                      <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Failures</div>
-                        <div style={{ fontSize: '20px', fontWeight: 800, color: detailQuery.data.statistics.analysisFailures > 0 ? '#ef4444' : '#0f172a' }}>
-                          {detailQuery.data.statistics.analysisFailures}
-                        </div>
-                      </div>
-                      <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Duplicates</div>
-                        <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.duplicatesDetected}</div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Errors Section */}
-                {detailQuery.data.errors && detailQuery.data.errors.length > 0 && (
-                  <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '20px' }}>
-                    <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#ef4444', marginBottom: '12px' }}>
-                      Errors ({detailQuery.data.errors.length})
-                    </h3>
-                    <div style={{ maxHeight: '240px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                      {detailQuery.data.errors.map((error: any) => (
-                        <div key={error.id} style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-                            <strong style={{ color: '#b91c1c', fontSize: '13.5px' }}>
-                              {formatEnum(error.stage)}: {error.errorCode}
-                            </strong>
-                            <span className={`status-badge status-${error.retryable ? 'warning' : 'neutral'}`} style={{ fontSize: '10px', padding: '2px 6px', textTransform: 'uppercase' }}>
-                              {error.retryable ? 'Retryable' : 'Non-Retryable'}
-                            </span>
-                          </div>
-                          <p style={{ margin: 0, color: '#7f1d1d', fontSize: '13px', lineHeight: 1.4 }}>{error.message}</p>
-                          {error.sourceUrl && (
-                            <a
-                              href={error.sourceUrl}
-                              target="_blank"
-                              rel="noreferrer"
-                              style={{
-                                fontSize: '12px',
-                                color: '#2563eb',
-                                textDecoration: 'underline',
-                                wordBreak: 'break-all',
-                                marginTop: '4px',
-                              }}
-                            >
-                              Source URL: {error.sourceUrl}
-                            </a>
+                      <div>
+                        <span style={{ fontSize: '11px', color: '#64748b', fontWeight: 700, textTransform: 'uppercase', display: 'block', marginBottom: '4px' }}>Finished</span>
+                        <span style={{ fontSize: '14px', fontWeight: 600, color: '#0f172a', display: 'block', lineHeight: 1.4 }}>
+                          {detailQuery.data.finishedAt ? (
+                            <>
+                              {formatDateLines(detailQuery.data.finishedAt)?.date}
+                              <span style={{ display: 'block', color: '#64748b', fontSize: '12px', fontWeight: 500 }}>
+                                {formatDateLines(detailQuery.data.finishedAt)?.time}
+                              </span>
+                            </>
+                          ) : (
+                            'Not finished'
                           )}
-                        </div>
-                      ))}
+                        </span>
+                      </div>
                     </div>
+
+                    {/* Statistics Grid */}
+                    {detailQuery.data.statistics && (
+                      <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '20px' }}>
+                        <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#0f172a', margin: '0 0 12px 0' }}>Statistics</h3>
+                        <div className="run-details-stats-grid">
+                          <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Discovered</div>
+                            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsDiscovered}</div>
+                          </div>
+                          <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Created</div>
+                            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsCreated}</div>
+                          </div>
+                          <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Updated</div>
+                            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsUpdated}</div>
+                          </div>
+                          <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Skipped</div>
+                            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.jobsSkipped}</div>
+                          </div>
+                          <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Failures</div>
+                            <div style={{ fontSize: '20px', fontWeight: 800, color: detailQuery.data.statistics.analysisFailures > 0 ? '#ef4444' : '#0f172a' }}>
+                              {detailQuery.data.statistics.analysisFailures}
+                            </div>
+                          </div>
+                          <div style={{ background: '#f8fafc', padding: '12px', borderRadius: '8px', textAlign: 'center', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '4px' }}>
+                            <div style={{ fontSize: '11px', color: '#64748b', fontWeight: 750, textTransform: 'uppercase' }}>Duplicates</div>
+                            <div style={{ fontSize: '20px', fontWeight: 800, color: '#0f172a' }}>{detailQuery.data.statistics.duplicatesDetected}</div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {retryError && (
+                      <div className="inline-alert danger" role="alert">
+                        {retryError}
+                      </div>
+                    )}
+
+                    {/* Errors Section */}
+                    {detailQuery.data.errors && detailQuery.data.errors.length > 0 && (
+                      <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '20px' }}>
+                        <h3 style={{ fontSize: '14px', fontWeight: 800, color: '#ef4444', marginBottom: '12px' }}>
+                          Errors ({detailQuery.data.errors.length})
+                        </h3>
+                        <div style={{ maxHeight: '240px', overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: '10px' }}>
+                          {detailQuery.data.errors.map((error: any) => (
+                            <div key={error.id} style={{ background: '#fef2f2', border: '1px solid #fecaca', padding: '12px', borderRadius: '8px', display: 'flex', flexDirection: 'column', gap: '6px' }}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                                <strong style={{ color: '#b91c1c', fontSize: '13.5px' }}>
+                                  {formatEnum(error.stage)}: {error.errorCode}
+                                </strong>
+                                <span className={`status-badge status-${error.retryable ? 'warning' : 'neutral'}`} style={{ fontSize: '10px', padding: '2px 6px', textTransform: 'uppercase' }}>
+                                  {error.retryable ? 'Retryable' : 'Non-Retryable'}
+                                </span>
+                              </div>
+                              <p style={{ margin: 0, color: '#7f1d1d', fontSize: '13px', lineHeight: 1.4 }}>{error.message}</p>
+                              {error.sourceUrl && (
+                                <a
+                                  href={error.sourceUrl}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  style={{
+                                    fontSize: '12px',
+                                    color: '#2563eb',
+                                    textDecoration: 'underline',
+                                    wordBreak: 'break-all',
+                                    marginTop: '4px',
+                                  }}
+                                >
+                                  Source URL: {error.sourceUrl}
+                                </a>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
-                </div>
               </div>
 
               {/* Modal Footer */}
@@ -508,16 +545,41 @@ export function CollectionRunsPageClient() {
                 >
                   Close
                 </button>
-                {(detailQuery.data.status === 'FAILED' || detailQuery.data.status === 'PARTIAL') && (
-                  <button
-                    className="primary-button"
-                    type="button"
-                    disabled={retryMutation.isPending}
-                    onClick={() => retryMutation.mutate(detailQuery.data.id)}
-                  >
-                    {retryMutation.isPending ? 'Retrying...' : 'Retry Run'}
-                  </button>
-                )}
+                {detailQuery.data &&
+                  (detailQuery.data.status === 'FAILED' || detailQuery.data.status === 'PARTIAL') &&
+                  (() => {
+                    const retryBlockReason = getRetryBlockReason(
+                      detailQuery.data,
+                      sourcesQuery.data?.items,
+                    );
+                    return (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          alignItems: 'flex-end',
+                          gap: '6px',
+                        }}
+                      >
+                        {retryBlockReason && (
+                          <span style={{ color: '#b45309', fontSize: '12px', fontWeight: 700 }}>
+                            {retryBlockReason}
+                          </span>
+                        )}
+                        <button
+                          className="primary-button"
+                          type="button"
+                          disabled={retryMutation.isPending || Boolean(retryBlockReason)}
+                          onClick={() => {
+                            setRetryError(null);
+                            retryMutation.mutate(detailQuery.data.id);
+                          }}
+                        >
+                          {retryMutation.isPending ? 'Retrying...' : 'Retry Run'}
+                        </button>
+                      </div>
+                    );
+                  })()}
               </div>
             </div>
           </div>
@@ -557,6 +619,31 @@ function SelectFilter({
       </select>
     </label>
   );
+}
+
+function isRunActive(status?: string | null): boolean {
+  return status === 'PENDING' || status === 'RUNNING';
+}
+
+function hasActiveRuns(runs: CollectorRunSummaryResponse[]): boolean {
+  return runs.some((run) => isRunActive(run.status));
+}
+
+function getRetryBlockReason(
+  run: CollectorRunDetailResponse,
+  sources?: JobSourceResponse[],
+): string | null {
+  const source = sources?.find((item) => item.id === run.source.id);
+  if (!source) {
+    return null;
+  }
+  if (!source.enabled) {
+    return 'Source is disabled.';
+  }
+  if (source.activeRun && source.activeRun.id !== run.id) {
+    return 'Source already has an active run.';
+  }
+  return null;
 }
 
 function formatDateFull(value: string): string {

@@ -62,6 +62,31 @@ pnpm test:coverage
 pnpm test:ci
 ```
 
+`pnpm test` and `pnpm test:unit` run the database-free unit/component suites.
+They do not require Docker or PostgreSQL.
+
+`pnpm test:integration` runs the database-backed suites. It refuses to use a
+non-local database, requires the database user and name to include `test`, loads
+`.env.test` when present, and otherwise defaults to:
+
+```env
+DATABASE_URL=postgresql://jobmatcher_test:jobmatcher_test@localhost:5433/jobmatcher_test
+```
+
+Start the isolated test PostgreSQL service before integration tests:
+
+```bash
+docker compose -f docker-compose.test.yml up -d postgres-test
+pnpm test:integration
+```
+
+The integration runner applies database migrations before running the database
+and API suites. To reset the local test database volume:
+
+```bash
+docker compose -f docker-compose.test.yml down -v
+```
+
 `pnpm test:e2e` is a smoke test for a running Docker Compose stack. It checks the
 API health and primary web pages. Override the default local URLs when needed:
 

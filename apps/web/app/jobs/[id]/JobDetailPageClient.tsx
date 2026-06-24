@@ -4,7 +4,15 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
-import { fetchJob, hideJob, saveJob, unhideJob, unsaveJob } from '../../../lib/jobs-api';
+import {
+  ApiRequestError,
+  fetchJob,
+  getApiErrorMessage,
+  hideJob,
+  saveJob,
+  unhideJob,
+  unsaveJob,
+} from '../../../lib/jobs-api';
 import { AppShell } from '../../../components/AppShell';
 import { PageContainer } from '../../../components/PageContainer';
 import { PageHeader } from '../../../components/PageHeader';
@@ -20,6 +28,7 @@ export function JobDetailPageClient({ jobId }: { jobId: string }) {
 
   const [activeTab, setActiveTab] = useState<TabType>('overview');
   const [showMoreMenu, setShowMoreMenu] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!showMoreMenu) return;
@@ -35,6 +44,7 @@ export function JobDetailPageClient({ jobId }: { jobId: string }) {
 
   const saveMutation = useMutation({
     mutationFn: async () => {
+      setActionError(null);
       if (jobQuery.data?.saved) {
         await unsaveJob(jobId);
       } else {
@@ -46,10 +56,12 @@ export function JobDetailPageClient({ jobId }: { jobId: string }) {
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
+    onError: (error) => setActionError(getApiErrorMessage(error, 'Job save state could not be updated.')),
   });
 
   const hideMutation = useMutation({
     mutationFn: async () => {
+      setActionError(null);
       if (jobQuery.data?.hidden) {
         await unhideJob(jobId);
       } else {
@@ -61,6 +73,7 @@ export function JobDetailPageClient({ jobId }: { jobId: string }) {
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
+    onError: (error) => setActionError(getApiErrorMessage(error, 'Job hidden state could not be updated.')),
   });
 
   const job = jobQuery.data;
@@ -96,6 +109,9 @@ export function JobDetailPageClient({ jobId }: { jobId: string }) {
   }
 
   if (jobQuery.isError || !job) {
+    const isNotFound =
+      jobQuery.error instanceof ApiRequestError &&
+      jobQuery.error.response.errorCode === 'JOB_NOT_FOUND';
     return (
       <AppShell>
         <PageContainer>
@@ -104,7 +120,11 @@ export function JobDetailPageClient({ jobId }: { jobId: string }) {
               &larr; Back to jobs
             </Link>
           </div>
-          <div className="inline-alert danger" role="alert">Job could not be loaded.</div>
+          <div className="inline-alert danger" role="alert">
+            {isNotFound
+              ? 'The requested job could not be found. It may have expired or been removed.'
+              : getApiErrorMessage(jobQuery.error, 'Job could not be loaded.')}
+          </div>
         </PageContainer>
       </AppShell>
     );
@@ -205,6 +225,12 @@ export function JobDetailPageClient({ jobId }: { jobId: string }) {
             </div>
           }
         />
+
+        {actionError && (
+          <div className="inline-alert danger" role="alert" style={{ marginBottom: '20px' }}>
+            {actionError}
+          </div>
+        )}
 
         {/* Details Card and Tabs */}
         <Card>

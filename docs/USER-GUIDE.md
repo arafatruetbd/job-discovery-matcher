@@ -173,6 +173,8 @@ When you save the profile:
 
 The API does not wait for all recalculations before responding.
 
+If the profile is invalid, the page shows a validation message from the backend. Field-level errors, such as invalid scores or duplicate skills, appear near the relevant field when the API provides details.
+
 ### Resetting The Profile
 
 Reset removes the profile and profile skills. Collected jobs remain in the database.
@@ -235,6 +237,23 @@ The Lever collector uses the site ID to fetch jobs from Lever's public postings 
 
 Do not put secrets in source configuration.
 
+### Edit A Source
+
+Use **Edit** on a source row to update an existing source.
+
+You can edit:
+
+- name;
+- type;
+- base URL;
+- schedule;
+- enabled state;
+- configuration JSON.
+
+Saving edits updates the existing source with `PATCH /job-sources/:sourceId`. It does not create a new source and it does not delete historical jobs or collection runs.
+
+If the edited source name duplicates another source, or if the configuration is invalid, the page shows the backend error message.
+
 ### Run Now
 
 Click **Run Now** to queue a manual collection run.
@@ -261,6 +280,8 @@ Disabled sources:
 - cannot be manually run;
 - should not be selected by the scheduler.
 
+The source can be enabled again later. Enable and disable use the same source update flow as editing, but only change the `enabled` field.
+
 ## 8. Collection Runs
 
 Open:
@@ -270,6 +291,8 @@ http://localhost:3000/collection-runs
 ```
 
 This page shows background collection history.
+
+The list refreshes automatically while any visible run is `PENDING` or `RUNNING`. Polling stops when all visible runs are terminal: `COMPLETED`, `PARTIAL`, `FAILED`, or `CANCELLED`.
 
 ### Run Statuses
 
@@ -304,11 +327,23 @@ Run errors include:
 - source URL when available;
 - whether the error is retryable.
 
+Backend errors from retry or run actions are shown as readable messages. Common examples include:
+
+| Error code                     | Meaning                                      |
+| ------------------------------ | -------------------------------------------- |
+| `ACTIVE_COLLECTION_RUN_EXISTS` | The source already has a pending/running run |
+| `SOURCE_DISABLED`              | The source is disabled                       |
+| `RUN_NOT_RETRYABLE`            | The selected run cannot be retried           |
+
 ### Retry
 
-Failed or partial runs can be retried when no active run exists for the same source.
+Failed or partial runs can be retried when the source is enabled and no active run exists for the same source.
 
 Retry creates a new `PENDING` run. It does not rewrite the original failed run.
+
+The **Retry Run** button appears only for `FAILED` or `PARTIAL` runs. It is hidden for `PENDING`, `RUNNING`, `COMPLETED`, and `CANCELLED` runs.
+
+When you open run details, the modal refreshes while that selected run is `PENDING` or `RUNNING`. It stops refreshing after the run reaches a terminal status.
 
 ## 9. Jobs
 
@@ -392,6 +427,8 @@ Saved jobs:
 
 Save does not create application-tracking data.
 
+If the job no longer exists or the API rejects the action, the page shows a readable backend error message.
+
 ### Hide
 
 Use **Hide** for jobs you do not want in default results.
@@ -403,6 +440,8 @@ Hidden jobs:
 - can be restored with Unhide.
 
 Hidden jobs are not deleted.
+
+If the job no longer exists or the API rejects the action, the page shows a readable backend error message.
 
 ### Open Original
 
@@ -513,7 +552,29 @@ If PostgreSQL is unavailable, the endpoint returns HTTP 503 with:
 }
 ```
 
-## 15. Useful Commands
+## 15. API Error Messages
+
+Most frontend actions use the shared API client. When the backend returns an error, the UI keeps the standard API fields:
+
+- `errorCode`;
+- `message`;
+- `requestId`;
+- `timestamp`;
+- `details`.
+
+The visible message usually combines the backend message with any field-level details. This is most useful for:
+
+- invalid profile saves;
+- duplicate source names;
+- invalid source configuration;
+- disabled-source run attempts;
+- active-run conflicts;
+- retry conflicts;
+- missing jobs.
+
+If you need to debug a failed action, use the visible message first, then check the browser network response or API logs for the same `requestId`.
+
+## 16. Useful Commands
 
 ### Start Services
 
@@ -572,7 +633,7 @@ pnpm typecheck
 pnpm build
 ```
 
-## 16. Backup And Restore
+## 17. Backup And Restore
 
 Create a database backup:
 
@@ -594,7 +655,7 @@ docker compose exec -T postgres psql -U jobmatcher jobmatcher < ./backups/backup
 
 Be careful: restoring into the active database can overwrite current data.
 
-## 17. Common Problems
+## 18. Common Problems
 
 ### The Dashboard Is Empty
 
@@ -662,6 +723,14 @@ Open `/collection-runs`, select the failed run, and inspect:
 
 If it is retryable, use **Retry Run**.
 
+If **Retry Run** is disabled or missing:
+
+- confirm the run status is `FAILED` or `PARTIAL`;
+- confirm the source is enabled;
+- confirm no other run for the same source is `PENDING` or `RUNNING`.
+
+If retry still fails, read the error banner. It should explain whether the source is disabled, an active run exists, or the run is not retryable.
+
 ### Jobs Are Duplicated
 
 The app deduplicates by:
@@ -672,7 +741,7 @@ The app deduplicates by:
 
 If duplicates still appear, check whether the source changed external IDs, URLs, company names, or locations.
 
-## 18. Recommended Daily Workflow
+## 19. Recommended Daily Workflow
 
 1. Open `/dashboard`.
 2. Check latest collection status.
@@ -686,7 +755,7 @@ If duplicates still appear, check whether the source changed external IDs, URLs,
 10. Open job details for promising roles.
 11. Update your profile when your preferences or skills change.
 
-## 19. Current Scope Boundaries
+## 20. Current Scope Boundaries
 
 This app is intentionally single-user.
 
@@ -704,7 +773,7 @@ It does not include:
 
 Saved and hidden states are for personal review only. They are not application statuses.
 
-## 20. Quick Start Summary
+## 21. Quick Start Summary
 
 For a fresh local run:
 

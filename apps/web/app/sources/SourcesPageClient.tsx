@@ -1,12 +1,18 @@
 'use client';
 
-import type { JobSourceResponse, JobSourceType, UpsertJobSourceRequest } from '@job-matcher/shared';
+import type {
+  JobSourceResponse,
+  JobSourceType,
+  UpdateJobSourceRequest,
+  UpsertJobSourceRequest,
+} from '@job-matcher/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { FormEvent } from 'react';
 import { useState, useMemo } from 'react';
 import {
   createSource,
   fetchSources,
+  getApiErrorMessage,
   queueSourceRun,
   updateSource,
   fetchJobs,
@@ -32,6 +38,7 @@ const defaultConfiguration = {
 export function SourcesPageClient() {
   const queryClient = useQueryClient();
   const [showForm, setShowForm] = useState(false);
+  const [editingSourceId, setEditingSourceId] = useState<string | null>(null);
   const [form, setForm] = useState({
     name: '',
     type: 'GREENHOUSE' as SourceFormType,
@@ -41,6 +48,7 @@ export function SourcesPageClient() {
     configuration: defaultConfiguration.GREENHOUSE,
   });
   const [formError, setFormError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const sourcesQuery = useQuery({
     queryKey: ['sources'],
@@ -58,38 +66,98 @@ export function SourcesPageClient() {
   });
 
   const createMutation = useMutation({
-    mutationFn: createSource,
+    mutationFn: (input: UpsertJobSourceRequest) => {
+      setActionError(null);
+      return createSource(input);
+    },
     onSuccess: () => {
-      setForm({
-        name: '',
-        type: 'GREENHOUSE',
-        baseUrl: '',
-        schedule: '',
-        enabled: true,
-        configuration: defaultConfiguration.GREENHOUSE,
-      });
+      resetForm();
       setFormError(null);
       setShowForm(false);
-      void queryClient.invalidateQueries({ queryKey: ['sources'] });
+      invalidateSourceRelatedQueries();
     },
-    onError: (error) => setFormError(error.message),
+    onError: (error) => setFormError(getApiErrorMessage(error, 'Source could not be created.')),
+  });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ sourceId, input }: { sourceId: string; input: UpdateJobSourceRequest }) => {
+      setActionError(null);
+      return updateSource(sourceId, input);
+    },
+    onSuccess: () => {
+      resetForm();
+      setFormError(null);
+      setShowForm(false);
+      invalidateSourceRelatedQueries();
+    },
+    onError: (error) => setFormError(getApiErrorMessage(error, 'Source could not be updated.')),
   });
 
   const toggleMutation = useMutation({
-    mutationFn: async (source: JobSourceResponse) =>
-      updateSource(source.id, {
+    mutationFn: async (source: JobSourceResponse) => {
+      setActionError(null);
+      return updateSource(source.id, {
         enabled: !source.enabled,
-      }),
-    onSuccess: () => void queryClient.invalidateQueries({ queryKey: ['sources'] }),
+      });
+    },
+    onSuccess: () => invalidateSourceRelatedQueries(),
+    onError: (error: unknown) =>
+      setActionError(getApiErrorMessage(error, 'Source status could not be updated.')),
   });
 
   const runMutation = useMutation({
-    mutationFn: queueSourceRun,
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['sources'] });
-      void queryClient.invalidateQueries({ queryKey: ['collector-runs'] });
+    mutationFn: (sourceId: string) => {
+      setActionError(null);
+      return queueSourceRun(sourceId);
     },
+    onSuccess: () => {
+      invalidateSourceRelatedQueries();
+    },
+    onError: (error: unknown) =>
+      setActionError(getApiErrorMessage(error, 'Source run could not be queued.')),
   });
+
+  function invalidateSourceRelatedQueries() {
+    void queryClient.invalidateQueries({ queryKey: ['sources'] });
+    void queryClient.invalidateQueries({ queryKey: ['collector-runs'] });
+    void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
+  }
+
+  function resetForm() {
+    setEditingSourceId(null);
+    setForm({
+      name: '',
+      type: 'GREENHOUSE',
+      baseUrl: '',
+      schedule: '',
+      enabled: true,
+      configuration: defaultConfiguration.GREENHOUSE,
+    });
+  }
+
+  function showAddForm() {
+    setActionError(null);
+    setFormError(null);
+    resetForm();
+    setShowForm(true);
+  }
+
+  function showEditForm(source: JobSourceResponse) {
+    setActionError(null);
+    setFormError(null);
+    setEditingSourceId(source.id);
+    setForm({
+      name: source.name,
+      type: sourceTypes.includes(source.type as SourceFormType)
+        ? (source.type as SourceFormType)
+        : 'GREENHOUSE',
+      baseUrl: source.baseUrl ?? '',
+      schedule: source.schedule ?? '',
+      enabled: source.enabled,
+      configuration: JSON.stringify(source.configuration ?? {}, null, 2),
+    });
+    setShowForm(true);
+  }
 
   // Calculate job counts by source from all jobs query
   const sourceJobCounts = useMemo(() => {
@@ -118,6 +186,7 @@ export function SourcesPageClient() {
   function submitSource(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setFormError(null);
+    setActionError(null);
 
     let configuration: Record<string, unknown>;
     try {
@@ -134,12 +203,16 @@ export function SourcesPageClient() {
     const input: UpsertJobSourceRequest = {
       name: form.name,
       type: form.type,
-      baseUrl: form.baseUrl,
+      baseUrl: form.baseUrl || null,
       schedule: form.schedule || null,
       enabled: form.enabled,
       configuration,
     };
-    createMutation.mutate(input);
+    if (editingSourceId) {
+      updateMutation.mutate({ sourceId: editingSourceId, input });
+    } else {
+      createMutation.mutate(input);
+    }
   }
 
   function changeType(type: SourceFormType) {
@@ -221,6 +294,15 @@ export function SourcesPageClient() {
         return (
           <div style={{ display: 'flex', gap: '10px' }}>
             <button
+              className="secondary-button"
+              type="button"
+              disabled={createMutation.isPending || updateMutation.isPending}
+              onClick={() => showEditForm(source)}
+              style={{ padding: '6px 12px', fontSize: '12.5px' }}
+            >
+              Edit
+            </button>
+            <button
               className="primary-button"
               type="button"
               disabled={!source.enabled || isRunning || runMutation.isPending}
@@ -254,15 +336,29 @@ export function SourcesPageClient() {
             <button
               className="primary-button"
               type="button"
-              onClick={() => setShowForm((current) => !current)}
+              onClick={() => {
+                if (showForm) {
+                  setShowForm(false);
+                  setFormError(null);
+                  resetForm();
+                } else {
+                  showAddForm();
+                }
+              }}
             >
               {showForm ? 'Close Form' : '+ Add Source'}
             </button>
           }
         />
 
+        {actionError && (
+          <div className="inline-alert danger" role="alert" style={{ marginBottom: '20px' }}>
+            {actionError}
+          </div>
+        )}
+
         {showForm && (
-          <Card title="Add Source">
+          <Card title={editingSourceId ? 'Edit Source' : 'Add Source'}>
             {formError && (
               <div className="inline-alert danger" role="alert" style={{ marginBottom: '16px' }}>
                 {formError}
@@ -335,16 +431,24 @@ export function SourcesPageClient() {
                 <button
                   className="secondary-button"
                   type="button"
-                  onClick={() => setShowForm(false)}
+                  onClick={() => {
+                    setShowForm(false);
+                    setFormError(null);
+                    resetForm();
+                  }}
                 >
                   Cancel
                 </button>
                 <button
                   className="primary-button"
                   type="submit"
-                  disabled={createMutation.isPending}
+                  disabled={createMutation.isPending || updateMutation.isPending}
                 >
-                  {createMutation.isPending ? 'Saving...' : 'Add Source'}
+                  {createMutation.isPending || updateMutation.isPending
+                    ? 'Saving...'
+                    : editingSourceId
+                      ? 'Save Changes'
+                      : 'Add Source'}
                 </button>
               </div>
             </form>

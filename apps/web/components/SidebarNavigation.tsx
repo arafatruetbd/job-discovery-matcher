@@ -3,8 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? 'http://localhost:3001/api/v1';
+import { fetchProfile, ProfileMissingError } from '../lib/jobs-api';
 
 export function SidebarNavigation() {
   const pathname = usePathname();
@@ -12,10 +11,14 @@ export function SidebarNavigation() {
   const profileQuery = useQuery({
     queryKey: ['profile'],
     queryFn: async () => {
-      const res = await fetch(`${API_BASE_URL}/profile`);
-      if (res.status === 404) return null;
-      if (!res.ok) throw new Error();
-      return res.json();
+      try {
+        return await fetchProfile();
+      } catch (error) {
+        if (error instanceof ProfileMissingError) {
+          return null;
+        }
+        throw error;
+      }
     },
     retry: false,
   });

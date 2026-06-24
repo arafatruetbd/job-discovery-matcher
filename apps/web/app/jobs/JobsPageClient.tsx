@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   fetchDashboardSummary,
   fetchJobs,
+  getApiErrorMessage,
   hideJob,
   saveJob,
   unhideJob,
@@ -61,6 +62,7 @@ export function JobsPageClient() {
   const [searchText, setSearchText] = useState(searchParams.get('q') ?? '');
   const [showFilters, setShowFilters] = useState(false);
   const [activeDropdownJobId, setActiveDropdownJobId] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     setSearchText(searchParams.get('q') ?? '');
@@ -92,6 +94,7 @@ export function JobsPageClient() {
 
   const saveMutation = useMutation({
     mutationFn: async (job: JobListItemResponse) => {
+      setActionError(null);
       if (job.saved) {
         await unsaveJob(job.id);
       } else {
@@ -102,10 +105,12 @@ export function JobsPageClient() {
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
+    onError: (error) => setActionError(getApiErrorMessage(error, 'Job save state could not be updated.')),
   });
 
   const hideMutation = useMutation({
     mutationFn: async (job: JobListItemResponse) => {
+      setActionError(null);
       if (job.hidden) {
         await unhideJob(job.id);
       } else {
@@ -116,6 +121,7 @@ export function JobsPageClient() {
       void queryClient.invalidateQueries({ queryKey: ['jobs'] });
       void queryClient.invalidateQueries({ queryKey: ['dashboard-summary'] });
     },
+    onError: (error) => setActionError(getApiErrorMessage(error, 'Job hidden state could not be updated.')),
   });
 
   const activeFilterCount = useMemo(() => {
@@ -379,7 +385,7 @@ export function JobsPageClient() {
           {/* Collapsible Filters inside the Toolbar Card */}
           {showFilters && (
             <div className="jobs-filters-panel" style={{ borderTop: '1px solid #e2e8f0', paddingTop: '16px', marginTop: '8px' }}>
-              <div className="filter-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '16px' }}>
+              <div className="jobs-filter-grid">
                 <label className="field">
                   <span>Min score</span>
                   <input
@@ -478,6 +484,12 @@ export function JobsPageClient() {
 
         {/* Jobs List Panel */}
         <Card>
+          {actionError && (
+            <div className="inline-alert danger" role="alert" style={{ marginBottom: '16px' }}>
+              {actionError}
+            </div>
+          )}
+
           {/* Tab Selection Row */}
           <nav className="jobs-tabs" style={{ margin: '-24px -24px 20px -24px', borderRadius: '12px 12px 0 0' }} aria-label="Job categories">
             {tabs.map((tab) => {

@@ -2,6 +2,16 @@ import { describe, expect, it } from 'vitest';
 import { buildProfileRequest, emptyProfileFormValues, validateProfileForm } from './profile-form';
 
 describe('profile form helpers', () => {
+  it('does not inject a blank skill into a new profile form', () => {
+    const values = {
+      ...emptyProfileFormValues,
+      targetRolesText: 'Backend Engineer',
+    };
+
+    expect(validateProfileForm(values)).toEqual([]);
+    expect(buildProfileRequest(values).skills).toEqual([]);
+  });
+
   it('reports field-level errors while preserving valid entered input', () => {
     const values = {
       ...emptyProfileFormValues,
